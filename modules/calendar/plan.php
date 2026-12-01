@@ -64,9 +64,98 @@ foreach ($cells as $byDay) {
 }
 $fieldCodes = array_filter($codes, fn($c) => $c['kind'] === 'field' && isset($used[(int)$c['id']]));   // สรุปจำนวนวัน: เฉพาะโครงการที่มีคนลงแผนในเดือนนี้
 
+// ส่งออก Excel (.xlsx) — ตารางเดียวกับหน้าจอ: รหัสโครงการ · การลา · เวร · * · เวลาปฏิบัติราชการ (ตามสิทธิ์ที่เห็นบนหน้า) · สรุปจำนวนวัน
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once APP_ROOT . '/libs/simplexlsx/SimpleXLSXGen.php';
+    $pale = function (string $hex, float $k = 0.82): string {          // สีอ่อนสำหรับพื้นช่อง (ผสมขาว)
+        $hex = ltrim($hex, '#');
+        $c = array_map(fn($i) => (int)round(hexdec(substr($hex, $i, 2)) * (1 - $k) + 255 * $k), [0, 2, 4]);
+        return sprintf('#%02X%02X%02X', ...$c);
+    };
+    $B = ' border="thin#94A3B8"';
+    $cell = fn(string $txt, string $style = '', string $align = '<center>') => '<style' . $B . $style . '>' . $align . '<middle>' . h($txt) . '</middle>' . str_replace('<', '</', $align) . '</style>';
+    $wdName = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+    $nSum = count($fieldCodes) + 5;
+    $lastCol = 2 + $days + $nSum;
+    $colL = function (int $i): string { $s = ''; for (; $i > 0; $i = intdiv($i - 1, 26)) { $s = chr(65 + ($i - 1) % 26) . $s; } return $s; };
+    $rows = [];
+    $rows[] = ['<style font-size="14"><b><center>แผนการปฏิบัติงานสนามโครงการต่าง ๆ ประจำเดือน ' . h(plan_month_text($y, $m)) . '</center></b></style>'];
+    $rows[] = ['<center>' . h(ORG_NAME) . '</center>'];
+    $h1 = [$cell('ที่', ' bgcolor="#E2E8F0"'), $cell('รายชื่อผู้ปฏิบัติงาน', ' bgcolor="#E2E8F0"')];
+    $h2 = [$cell('', ' bgcolor="#E2E8F0"'), $cell('', ' bgcolor="#E2E8F0"')];
+    for ($d = 1; $d <= $days; $d++) {
+        $w = (int)date('w', strtotime(sprintf('%s-%02d', $ym, $d)));
+        $bg = $w === 0 || $w === 6 || isset($hol[$d]) ? ' bgcolor="#CBD5E1"' : ' bgcolor="#E2E8F0"';
+        $h1[] = $cell((string)$d, $bg);
+        $h2[] = $cell($wdName[$w], $bg);
+    }
+    $h1[] = $cell('สรุปจำนวนวัน', ' bgcolor="#E2E8F0"');
+    for ($i = 1; $i < $nSum; $i++) { $h1[] = $cell('', ' bgcolor="#E2E8F0"'); }
+    foreach ($fieldCodes as $c) { $h2[] = $cell($c['code'], ' bgcolor="' . $pale($c['color'], .7) . '"'); }
+    foreach (['เวร', '*', 'ส', 'ข', 'ลา'] as $t) { $h2[] = $cell($t, ' bgcolor="#E2E8F0"'); }
+    $rows[] = $h1;
+    $rows[] = $h2;
+    $dayFieldX = array_fill(1, $days, 0);
+    foreach ($people as $i => $p) {
+        $pid = (int)$p['id'];
+        $uid = (int)$p['user_id'];
+        $mine = $uid === (int)$me['id'];
+        $sum = [];
+        $n = ['duty' => 0, 'guard' => 0, 'late' => 0, 'absent' => 0, 'leave' => 0];
+        $r = [$cell((string)($i + 1)), $cell(preg_replace('/\s+/u', ' ', $p['name']), '', '<left>')];
+        for ($d = 1; $d <= $days; $d++) {
+            $ids = $cells[$pid][$d] ?? [];
+            $w = (int)date('w', strtotime(sprintf('%s-%02d', $ym, $d)));
+            $parts = [];
+            $color = null;
+            $leaveX = null;
+            $field = false;
+            foreach ($ids as $cid) {
+                $k = $codes[$cid]['kind'] ?? '';
+                if ($k === 'field') { $parts[] = $codes[$cid]['code']; $sum[$cid] = ($sum[$cid] ?? 0) + 1; $color ??= $codes[$cid]['color']; $field = true; }
+                if ($k === 'leave') { $leaveX = $codes[$cid]; }
+            }
+            if ($field) { $dayFieldX[$d]++; }
+            if ($leaveX) { $parts[] = $leaveX['name']; $color ??= $leaveX['color']; $n['leave']++; }
+            if ($uid && !empty($duty[$uid][$d])) { $parts[] = 'เวร'; $n['duty']++; }
+            if (in_array(PLAN_GUARD_ID, $ids, true)) { $parts[] = '*'; $n['guard']++; }
+            $as = $uid && ($mine || $isAdmin) ? att_status($att[$uid][$d] ?? null, $field, $trips[$uid][$d] ?? null, $leaveX !== null) : null;
+            if ($as) {
+                $parts[] = $as['code'];
+                $n['late'] += $as['code'] === 'ส' ? 1 : 0;
+                $n['absent'] += $as['code'] === 'ข' ? 1 : 0;
+            }
+            $bg = $color ? $pale($color) : ($w === 0 || $w === 6 || isset($hol[$d]) ? '#F1F5F9' : '');
+            $r[] = $cell(implode(' ', $parts), $bg ? ' bgcolor="' . $bg . '"' : '');
+        }
+        foreach ($fieldCodes as $cid => $c) { $r[] = $cell(!empty($sum[$cid]) ? (string)$sum[$cid] : ''); }
+        foreach (['duty', 'guard', 'late', 'absent', 'leave'] as $k) { $r[] = $cell($n[$k] ? (string)$n[$k] : ''); }
+        $rows[] = $r;
+    }
+    $t = [$cell(''), $cell('ออกสนาม (คน)', '', '<left>')];
+    for ($d = 1; $d <= $days; $d++) { $t[] = $cell($dayFieldX[$d] ? (string)$dayFieldX[$d] : ''); }
+    for ($i = 0; $i < $nSum; $i++) { $t[] = $cell(''); }
+    $rows[] = $t;
+    $rows[] = [];
+    $legend = [];
+    foreach ($fieldCodes as $c) { $legend[] = $c['code'] . ($c['name'] !== $c['code'] ? ' = ' . $c['name'] : ''); }
+    $rows[] = ['สัญลักษณ์: ' . implode(' · ', array_merge($legend, ['เวร = เวรสำนักงาน', '* = เวรศาลากลาง', 'ส = สาย', 'ข = ขาดราชการ', 'ร = ไปราชการ', 'ล = ลงเวลาไม่ครบ / รับรองการมาปฏิบัติราชการ']))];
+    if ($hol) { $rows[] = ['วันหยุด: ' . implode(' · ', array_map(fn($d, $nm) => $d . ' ' . $nm, array_keys($hol), $hol))]; }
+    if (!empty($plan['note'])) { $rows[] = ['หมายเหตุ: ' . $plan['note']]; }
+    $x = \Shuchkin\SimpleXLSXGen::fromArray($rows, 'แผน ' . PLAN_MONTHS[$m - 1])->setDefaultFont('TH Sarabun New')->setDefaultFontSize(14);
+    $x->mergeCells('A1:' . $colL($lastCol) . '1')->mergeCells('A2:' . $colL($lastCol) . '2')
+      ->mergeCells('A3:A4')->mergeCells('B3:B4')->mergeCells($colL($days + 3) . '3:' . $colL($lastCol) . '3');
+    $x->setColWidth(1, 4)->setColWidth(2, 26)->setColWidth($colL(3) . ':' . $colL($days + 2), 7)->setColWidth($colL($days + 3) . ':' . $colL($lastCol), 5);
+    $x->freezePanes('C5');
+    audit_log('cal_plan_export', 'ส่งออกแผนการปฏิบัติงาน ' . plan_month_text($y, $m) . ' (.xlsx)', CAL_MODULE);
+    $x->downloadAs(sprintf('plan_%04d-%02d.xlsx', $y + 543, $m));      // ชื่อไฟล์ภาษาอังกฤษ (ชื่อไทยใน header บางเบราว์เซอร์อ่านไม่ได้)
+    exit;
+}
+
 $pageTitle = 'แผนการปฏิบัติงาน';
 $active = 'plan';
 $pageActions = '<button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> พิมพ์</button>'
+    . '<a href="plan?m=' . $ym . '&amp;export=xlsx" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> ส่งออก Excel</a>'
     . ($isAdmin ? '<a href="plan_edit?m=' . $ym . '" class="btn btn-primary"><i class="bi bi-pencil-square"></i> ' . ($plan ? 'แก้ไขแผน' : 'สร้างแผน') . '</a>'
         . '<a href="plan_import?m=' . $ym . '" class="btn btn-outline-primary"><i class="bi bi-file-earmark-excel"></i> นำเข้า Excel</a>'
         . '<a href="att_import" class="btn btn-outline-primary"><i class="bi bi-clock-history"></i> นำเข้าเวลาปฏิบัติราชการ</a>'
