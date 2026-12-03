@@ -63,50 +63,61 @@ $sign = function (string $role, string $name, string $position, string $date, st
 @font-face{font-family:'TH Sarabun New';src:url('<?= BASE_URL ?>assets/fonts/THSarabunNew-Bold.ttf') format('truetype');font-weight:bold}
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
-body{font-family:'TH Sarabun New',Tahoma,sans-serif;font-size:16pt;line-height:1.2;color:#000;margin:0;background:#e5e7eb}
-.paper{position:relative;background:#fff;width:210mm;height:297mm;margin:16px auto;padding:10mm 15mm 10mm 25mm;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden}
+body{font-family:'TH Sarabun New',Tahoma,sans-serif;font-size:16pt;line-height:1.125;color:#000;margin:0;background:#e5e7eb}
+/* ระยะขอบตามต้นฉบับ (Word): ซ้าย 30 มม. ขวา 20 มม. บน 10 มม. */
+.paper{position:relative;background:#fff;width:210mm;height:297mm;margin:16px auto;padding:10mm 20mm 12mm 30mm;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font-family:Tahoma,sans-serif;font-size:14px}
 .toolbar button,.toolbar a{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;text-decoration:none;cursor:pointer}
 .toolbar a{background:#475569}
 .toolbar .hint{opacity:.8}
 /* หัวบันทึกข้อความ */
-.head{position:relative;height:16mm;margin-bottom:1mm}
+.head{position:relative;height:19mm}
 .garuda{position:absolute;left:0;top:0;height:15mm}
-.head h1{margin:0;padding-top:3mm;text-align:center;font-size:29pt;line-height:1;font-weight:bold}
-.ln{display:flex;align-items:baseline;gap:1.5mm;white-space:nowrap}
+.head h1{position:absolute;left:0;right:0;top:5.3mm;margin:0;text-align:center;font-size:29pt;line-height:1;font-weight:bold}
+/* บรรทัดที่มีช่องกรอก: ทุกช่องสูงเท่ากันและชิดล่าง → เส้นจุดอยู่ระดับเดียวกันทั้งช่องที่มี/ไม่มีข้อมูล */
+.ln,.sg-l,.sg-n{display:flex;align-items:flex-end;gap:1.5mm;white-space:nowrap}
+.ln>*,.sg-l>*,.sg-n>*{line-height:1.125}
 .ln b{font-size:20pt}
-.fill{flex:1;min-width:0;border-bottom:1px dotted #000;padding:0 2mm;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.ln.big{min-height:8mm}
+/* เส้นจุด: วาดด้วย ::after ที่ระดับเส้นฐานของตัวอักษร (ไม่ใช่ขอบล่างกล่อง) → ช่องที่มี/ไม่มีข้อมูลเส้นอยู่ระดับเดียวกันและชิดตัวอักษรเหมือนต้นฉบับ */
+.fill{position:relative;flex:1 1 auto;min-width:0;padding:0 1.5mm;overflow-x:clip;overflow-y:visible;text-overflow:ellipsis}
+.fill::after{content:"";position:absolute;left:0;right:0;bottom:var(--ul,1.3mm);border-bottom:1px dotted #000}
+.fill::before{content:"\200b"}           /* ช่องว่างก็สูงเท่าบรรทัดข้อความ */
 .fill.c{text-align:center}
-.fill.m{flex:2}
+.fill.m{flex:2 1 auto}
 .ln.dt{gap:1mm}
-.ln.dt .fill{padding:0 .5mm;overflow:visible;text-overflow:clip}            /* ช่องชื่อเดือน กว้างกว่าช่องวัน/ปี */
-.fill.w{flex:none}
+.ln.dt .fill{padding:0 .5mm}
 .ind{padding-left:25mm}
-/* ตาราง */
-table{width:100%;border-collapse:collapse;margin:2mm 0;font-size:14pt;line-height:1.2}
-th,td{border:1px solid #000;padding:1mm 1.5mm;vertical-align:top}
-th{font-weight:normal;text-align:center;vertical-align:middle}
+/* ตาราง: ความกว้างคอลัมน์ตามต้นฉบับ (มม.) */
+table{width:100%;table-layout:fixed;border-collapse:collapse;margin:3.3mm 0 2mm;font-size:14pt;line-height:1.1}
+th,td{border:1px solid #000;padding:.6mm 1mm;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:normal;text-align:center;vertical-align:middle;height:11.9mm}
 td.c{text-align:center}
-tr.blank td{height:7mm}
+tbody tr{height:7.6mm}
+/* หมายเลขพัสดุ: ไม่ตัดกลางเลข (ต้นฉบับอยู่บรรทัดเดียว) — ย่อระยะตัวอักษรเล็กน้อยให้พอดีช่อง */
+td.an{padding:.6mm .5mm;letter-spacing:-.25pt;overflow-wrap:normal;word-break:keep-all}
 p{margin:0}
 .just{text-indent:15mm;text-align:justify}
 .just u{text-decoration:underline}
 /* ลงชื่อ */
 .sg{width:76mm}
-.sg.wide{width:96mm;margin-right:-9mm}
+.sg.wide{width:92mm;margin-right:-16.8mm}
+.sg.wide .fill{white-space:nowrap}   /* ตำแหน่งผู้อนุมัติยาว — ล้นขอบขวาเหมือนต้นฉบับ */
 .sg .fill{white-space:normal;overflow:visible}
-.sg-l{display:flex;align-items:baseline;gap:1.5mm;white-space:nowrap}
 .sg-l .lb{flex:none}
 .sg-more{padding-left:14mm}
-.sg-n{display:flex;padding-left:16mm;padding-right:14mm}
+.sg-n{padding-left:16mm;padding-right:14mm}
 .sg-n .nm{text-align:center}
-.sign-right{display:flex;justify-content:flex-end;margin-top:3mm}
-.sign-two{display:flex;justify-content:space-between;gap:4mm;margin-top:5mm}
-.pg{text-align:center;margin-bottom:4mm}
-.note{font-weight:bold;margin-top:6mm}
-.rules h3{text-align:center;font-size:16pt;margin:4mm 0 1mm;text-decoration:underline}
-.rules p{text-indent:15mm;text-align:justify}
-.foot{position:absolute;left:10mm;right:10mm;bottom:6mm;height:32mm;background:url('<?= INV_URL ?>assets/img/nso-footer.png') left bottom/contain no-repeat}
+.sign-right{display:flex;justify-content:flex-end;margin-top:2.8mm}
+.sign-right .sg{width:75mm;margin-right:0}
+.sign-two{display:flex;justify-content:space-between;gap:6mm;margin-top:10.5mm;margin-left:2.5mm}
+.pg{text-align:center;margin-top:.5mm}
+.p2-ret{margin-top:5.7mm}
+.p2-sign{margin-top:4.7mm;margin-left:0}
+.note{font-weight:bold;margin-top:2.7mm}
+.rules h3{text-align:center;font-size:16pt;margin:4.5mm 0 0;text-decoration:underline}
+.rules p{text-indent:12.5mm;text-align:justify;line-height:1}
+.foot{position:absolute;left:26.5mm;top:264.1mm;width:157.3mm}
 @media print{body{background:#fff}.toolbar{display:none}.paper{margin:0;box-shadow:none;break-after:page}.paper:last-child{break-after:auto}}
 </style>
 </head>
@@ -119,10 +130,10 @@ p{margin:0}
 
 <div class="paper">
   <div class="head"><img src="<?= INV_URL ?>assets/img/garuda.png" class="garuda" alt=""><h1>บันทึกข้อความ</h1></div>
-  <div class="ln"><b>ส่วนราชการ</b><span class="fill"><?= h(ORG_NAME) ?> <b style="font-size:16pt">โทรศัพท์</b> <?= $t($cfg['loan_org_phone']) ?> <b style="font-size:16pt">โทรสาร</b> <?= $t($cfg['loan_org_fax']) ?></span></div>
-  <div class="ln"><b>ที่</b><span class="fill"><?= $t($loan['doc_no']) ?></span><b>วันที่</b><span class="fill"></span></div>
-  <div class="ln"><b>เรื่อง</b><span class="fill">ขออนุมัติยืมพัสดุ</span></div>
-  <div class="ln" style="margin-top:1.5mm"><span>เรียน</span><span class="fill"><?= h($cfg['loan_to']) ?></span></div>
+  <div class="ln big"><b>ส่วนราชการ</b><span class="fill"><?= h(ORG_NAME) ?> <b style="font-size:16pt">โทรศัพท์</b> <?= $t($cfg['loan_org_phone']) ?> <b style="font-size:16pt">โทรสาร</b> <?= $t($cfg['loan_org_fax']) ?></span></div>
+  <div class="ln big"><b>ที่</b><span class="fill"><?= $t($loan['doc_no']) ?></span><b>วันที่</b><span class="fill"></span></div>
+  <div class="ln big"><b>เรื่อง</b><span class="fill">ขออนุมัติยืมพัสดุ</span></div>
+  <div class="ln" style="margin-top:2mm"><span>เรียน</span><span class="fill"><?= h($cfg['loan_to']) ?></span></div>
   <div class="ln ind"><span>ข้าพเจ้า</span><span class="fill"><?= h($loan['borrower_name']) ?></span><span>ตำแหน่ง</span><span class="fill"><?= h($loan['borrower_position']) ?></span></div>
   <div class="ln"><span>หน่วยงาน</span><span class="fill c"><?= h($loan['borrower_org'] ?: ORG_NAME) ?></span><span>หมายเลขโทรศัพท์</span><span class="fill"><?= $t($loan['borrower_phone']) ?></span></div>
   <div class="ln"><span>มีความประสงค์จะขอยืมพัสดุ</span><span class="fill"><?= $t($purpose) ?></span></div>
@@ -131,21 +142,21 @@ p{margin:0}
     <span>พ.ศ.</span><span class="fill c"><?= $sy ?></span><span>ถึง วันที่</span><span class="fill c"><?= $dd ?></span>
     <span>เดือน</span><span class="fill c m"><?= $dm ?></span><span>พ.ศ.</span><span class="fill c"><?= $dy ?></span><span>ดังนี้</span></div>
   <table>
-    <thead><tr><th style="width:9%">ลำดับ</th><th style="width:22%">รายการ</th><th style="width:23%">ยี่ห้อ/รุ่น</th><th style="width:15%">หมายเลขเครื่อง<br>(Serial – no.)</th>
-      <th style="width:23%">หมายเลขพัสดุ</th><th style="width:8%">จำนวน</th></tr></thead>
+    <colgroup><col style="width:11.1mm"><col style="width:38.1mm"><col style="width:38.1mm"><col style="width:25.4mm"><col style="width:34.8mm"><col style="width:12.5mm"></colgroup>
+    <thead><tr><th>ลำดับ</th><th>รายการ</th><th>ยี่ห้อ/รุ่น</th><th>หมายเลขเครื่อง<br>(Serial – no.)</th><th>หมายเลขพัสดุ</th><th>จำนวน</th></tr></thead>
     <tbody>
     <?php for ($i = 0; $i < $rows; $i++): $it = $items[$i] ?? null; ?>
       <?php if ($it): ?>
       <tr><td class="c"><?= $t($i + 1) ?></td><td><?= h($it['item_name']) ?></td><td><?= $t($it['brand_model']) ?></td>
-        <td><?= $t($it['serial_number']) ?></td><td><?= $t($it['asset_no']) ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
-      <?php else: ?><tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr><?php endif; ?>
+        <td><?= $t($it['serial_number']) ?></td><td class="an"><?= $t($it['asset_no']) ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
+      <?php else: ?><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><?php endif; ?>
     <?php endfor; ?>
     </tbody>
   </table>
   <p class="just">ตามรายการที่ยืมข้างต้นนี้ ข้าพเจ้าจะดูแลรักษาเป็นอย่างดี <u>หากสิ่งของที่ส่งคืนเกิดการชำรุด เสียหาย
     ใช้การไม่ได้หรือสูญหายไป ข้าพเจ้ายินดีรับผิดชอบชดใช้หรือจัดการแก้ไขซ่อมแซมให้คงสภาพเดิม โดยจะรับผิดชอบในค่าใช้จ่ายที่เกิดขึ้น
     หรือชดใช้เป็นพัสดุประเภท ชนิด ขนาด ลักษณะ และคุณภาพอย่างเดียวกัน หรือชดใช้เป็นเงินตามราคาที่เป็นอยู่ในขณะยืมตามหลักเกณฑ์ที่กระทรวงการคลังกำหนด</u></p>
-  <div class="ln" style="padding-left:15mm;margin-top:2mm"><span>ทั้งนี้ ข้าพเจ้าจะส่งคืนพัสดุ ภายในวันที่</span><span class="fill c"><?= $dd ?></span>
+  <div class="ln" style="padding-left:15mm;margin-top:3mm"><span>ทั้งนี้ ข้าพเจ้าจะส่งคืนพัสดุ ภายในวันที่</span><span class="fill c"><?= $dd ?></span>
     <span>เดือน</span><span class="fill c m"><?= $dm ?></span><span>พ.ศ.</span><span class="fill c"><?= $dy ?></span></div>
   <div class="sign-right"><?= $sign('ผู้ยืม', $loan['borrower_name'], (string)$loan['borrower_position'], $dateLine($loan['start_date'])) ?></div>
   <div class="sign-two">
@@ -156,9 +167,9 @@ p{margin:0}
 
 <div class="paper">
   <div class="pg">-๒-</div>
-  <div class="ln"><span>ได้รับพัสดุคืนถูกต้อง ครบถ้วน สมบูรณ์เรียบร้อยแล้ว เมื่อวันที่</span><span class="fill c"><?= $rd ?></span>
+  <div class="ln p2-ret"><span>ได้รับพัสดุคืนถูกต้อง ครบถ้วน สมบูรณ์เรียบร้อยแล้ว เมื่อวันที่</span><span class="fill c"><?= $rd ?></span>
     <span>เดือน</span><span class="fill c m"><?= $rm ?></span><span>พ.ศ.</span><span class="fill c"><?= $ry ?></span></div>
-  <div class="sign-two" style="margin-top:6mm">
+  <div class="sign-two p2-sign">
     <?= $sign('ผู้ส่งคืน', $loan['borrower_name'], (string)$loan['borrower_position'], $returned ? $dateLine($returned) : '') ?>
     <?php $byReceiver = $returned && $loan['receiver_name'];   // คืนแล้ว = ผู้ที่บันทึกรับคืน · ยังไม่คืน = ผู้ให้ยืมตามตั้งค่า ?>
     <?= $sign('ผู้รับคืน', $byReceiver ? (string)$loan['receiver_name'] : $cfg['loan_lender_name'],
@@ -176,7 +187,7 @@ p{margin:0}
     <p>๖. ผู้ยืมจะต้องกำหนดระยะเวลาการยืมให้ชัดเจน และจะต้องนำมาคืนภายในระยะเวลาที่กำหนด</p>
     <p>๗. กรณีมีความจำเป็นต้องใช้งานต่อ ให้ดำเนินการส่งคืนตามระยะเวลาที่กำหนดให้เรียบร้อยก่อน แล้วจัดทำบันทึกขอยืมและกำหนดระยะเวลาการยืมใหม่</p>
   </div>
-  <div class="foot"></div>
+  <img src="<?= INV_URL ?>assets/img/nso-footer.png" class="foot" alt="">   <?php /* <img> ไม่ใช่ background — พิมพ์ออกแม้ไม่เปิด "กราฟิกพื้นหลัง" */ ?>
 </div>
 </body>
 </html>
