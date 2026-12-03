@@ -50,7 +50,7 @@ foreach ($summary as $s) {
 
 $link = fn(array $f) => 'equipment?' . http_build_query(array_filter($f)) . '#list';
 
-// ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ แล้วแท็บเล็ตตามยี่ห้อ (คลิกการ์ด → equipment_group) ----------
+// ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ (คลิกการ์ด → equipment_group) ----------
 $models = eq_loan_groups($activeLoans);
 
 // ---------- รายการ ----------
@@ -58,6 +58,8 @@ $q = trim($_GET['q'] ?? '');
 $fType = int_param('type');
 $fStatus = $_GET['status'] ?? '';
 $fLoan = $_GET['loan'] ?? '';
+$fModel = trim($_GET['model'] ?? '');            // จากหน้าสรุปการยืม: "ยี่ห้อ รุ่น" (eq_model_name)
+$fHold = !empty($_GET['hold']);                 // ประเภทถือครอง: ผู้ถือครองนับเป็น "ถือครอง" เหมือนผู้ยืม
 $where = [];
 $params = [];
 if ($q !== '') {
@@ -79,15 +81,19 @@ $st = $pdo->prepare('SELECT e.*, t.name AS type_name, au.full_name AS assigned_n
     . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
     . ' ORDER BY t.sort_order IS NULL, t.sort_order, e.fiscal_year DESC, e.asset_no IS NULL, e.asset_no, e.id');
 $st->execute($params);
-$rows = array_values(array_filter($st->fetchAll(), function ($e) use ($fLoan, $activeLoans) {
-    $loan = $activeLoans[(int)$e["id"]] ?? null;
+$rows = array_values(array_filter($st->fetchAll(), function ($e) use ($fLoan, $fModel, $fHold, $activeLoans) {
+    if ($fModel !== '' && eq_model_name($e) !== $fModel) {
+        return false;
+    }
+    $busy = isset($activeLoans[(int)$e['id']]) || ($fHold && $e['assigned_user_id']);
     return match ($fLoan) {
-        'borrowed'  => (bool)$loan,
-        'available' => !$loan && $e['status'] === 'normal',
+        'borrowed'  => $busy,
+        'available' => !$busy && $e['status'] === 'normal',
+        'other'     => !$busy && $e['status'] !== 'normal',     // เสีย/รอจำหน่าย (ไม่มีผู้ยืม/ผู้ถือครอง)
         default     => true,
     };
 }));
-$filterQs = http_build_query(array_filter(['q' => $q, 'type' => $fType ?: null, 'status' => $fStatus, 'loan' => $fLoan]));
+$filterQs = http_build_query(array_filter(['q' => $q, 'type' => $fType ?: null, 'status' => $fStatus, 'loan' => $fLoan, 'model' => $fModel, 'hold' => $fHold ? 1 : null]));
 
 $pageActions = ($isAdmin ? '<a href="loan_form" class="btn btn-success"><i class="bi bi-box-arrow-up-right"></i> บันทึกการยืม</a>'
         . '<a href="equipment_form" class="btn btn-primary"><i class="bi bi-plus-lg"></i> เพิ่มครุภัณฑ์</a>'
@@ -101,30 +107,25 @@ require __DIR__ . '/header.php';
       ['#2563eb', 'linear-gradient(135deg, #1d4ed8, #3b82f6)'], ['#ea580c', 'linear-gradient(135deg, #c2410c, #f97316)'],
       ['#059669', 'linear-gradient(135deg, #047857, #10b981)'], ['#0891b2', 'linear-gradient(135deg, #0e7490, #06b6d4)'],
       ['#7c3aed', 'linear-gradient(135deg, #6d28d9, #8b5cf6)'], ['#db2777', 'linear-gradient(135deg, #be185d, #ec4899)']];
-  foreach (['type' => ['bi-collection', 'ตามประเภทครุภัณฑ์'], 'brand' => ['bi-tablet', 'แท็บเล็ตตามยี่ห้อ']] as $lv => [$lvIco, $lvName]):
-    $sec = array_filter($models, fn($m) => $m['level'] === $lv);
-    if (!$sec) { continue; } ?>
-<div class="small fw-semibold text-muted mb-2"><i class="bi <?= $lvIco ?>"></i> <?= $lvName ?></div>
-<div class="row g-3 mb-3" data-reveal>
-  <?php $n = 0; foreach ($sec as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; [$tc, $tg] = $tileColors[($lv === 'brand' ? $n + 2 : $n) % 6]; ?>
-  <div class="col-sm-6 col-xl-3 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
+  ?>
+<div class="row g-3 mb-4" data-reveal>
+  <?php foreach ($models as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; [$tc, $tg] = $tileColors[$i % 6]; ?>
+  <div class="col-sm-6 col-xl-3 reveal-item" style="--d:<?= $i * 70 ?>ms">
     <<?= $isAdmin ? 'a href="equipment_group?g=' . $i . '"' : 'div' ?> class="eq-tile<?= $isAdmin ? ' eq-tile-link' : '' ?>" style="--tc:<?= $tc ?>;--tg:<?= $tg ?>">
       <div class="t-label"><span class="t-ico"><i class="bi <?= h($m['icon']) ?>"></i></span>
         <span class="text-truncate"><?= h($m['label']) ?></span>
         <span class="ms-auto t-sub" title="<?= h(implode(', ', array_keys($m['models']))) ?>"><?= count($m['models']) ?> รุ่น</span></div>
       <div class="d-flex gap-3 mt-2 eq-tile-nums">
-        <div><div class="n"><?= number_format($m['borrowed']) ?></div><div class="l">ยืมอยู่</div></div>
+        <div><div class="n"><?= number_format($m['borrowed']) ?></div><div class="l"><?= $m['verb'] ?></div></div>
         <div><div class="n"><?= number_format($m['available']) ?></div><div class="l">คงเหลือ</div></div>
         <div><div class="n"><?= number_format($m['total']) ?></div><div class="l">ทั้งหมด</div></div>
-        <div class="ms-auto align-self-end t-sub">ยืม <?= $pct ?>%</div>
+        <div class="ms-auto align-self-end t-sub"><?= $m['hold'] ? 'ถือครอง' : 'ยืม' ?> <?= $pct ?>%</div>
       </div>
       <span class="eq-tile-bar"><span class="bar-fill" style="width:<?= $pct ?>%"></span></span>
     </<?= $isAdmin ? 'a' : 'div' ?>>
   </div>
   <?php endforeach; ?>
 </div>
-<?php endforeach; ?>
-<div class="mb-4"></div>
 <style>
 .eq-tile{display:block;height:100%;border-radius:16px;padding:1rem 1.15rem;color:#fff;text-decoration:none;background:var(--tg);
   box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 30%,transparent);transition:transform .15s,box-shadow .15s}
@@ -197,9 +198,13 @@ require __DIR__ . '/header.php';
       </select></div>
       <div class="col-lg-2 col-md-4"><select name="loan" class="form-select" onchange="this.form.submit()">
         <option value="">การยืมทั้งหมด</option>
-        <option value="borrowed" <?= $fLoan === 'borrowed' ? 'selected' : '' ?>>กำลังยืม</option>
+        <option value="borrowed" <?= $fLoan === 'borrowed' ? 'selected' : '' ?>><?= $fHold ? 'ถือครอง/กำลังยืม' : 'กำลังยืม' ?></option>
         <option value="available" <?= $fLoan === 'available' ? 'selected' : '' ?>>ว่างให้ยืม</option>
+        <option value="other" <?= $fLoan === 'other' ? 'selected' : '' ?>>เสีย/รอจำหน่าย (ไม่มีผู้ยืม)</option>
       </select></div>
+      <?php if ($fHold): ?><input type="hidden" name="hold" value="1"><?php endif; ?>
+      <?php if ($fModel !== ''): ?><div class="col-auto"><input type="hidden" name="model" value="<?= h($fModel) ?>">
+        <span class="badge text-bg-info fw-normal">รุ่น: <?= h($fModel) ?></span></div><?php endif; ?>
       <div class="col-auto"><button class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
         <?php if ($filterQs): ?><a href="equipment#list" class="btn btn-link">ล้างตัวกรอง</a><?php endif; ?></div>
       <div class="col-auto ms-auto"><button type="button" class="btn btn-light" onclick="window.print()"><i class="bi bi-printer"></i> พิมพ์</button></div>
