@@ -141,7 +141,8 @@ function eq_type_icon(?string $t): string
 /**
  * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group)
  *   level 'type'  : 1 การ์ดต่อประเภทครุภัณฑ์ (ทุกประเภท)
- *   level 'model' : แท็บเล็ตแยกตามรุ่น (ยี่ห้อ + รุ่น) — เน้นว่าแต่ละเครื่องอยู่กับใคร
+ *   level 'brand' : แท็บเล็ตแยกตามยี่ห้อ (คำแรกของยี่ห้อ เช่น Samsung / Lenovo / Microsoft) — แถบเมนูย่อยของประเภทแท็บเล็ตในหน้าสรุป
+ *   level 'model' : แท็บเล็ตแยกตามรุ่น (ยี่ห้อ + รุ่น) — การ์ดหน้าครุภัณฑ์ (parent = index ของกลุ่มยี่ห้อ)
  *   ประเภทถือครอง (eq_is_holding_type): "ถือครอง" = มีผู้ถือครอง หรือ มีผู้ยืม · ประเภทอื่น: "ยืมอยู่" = มีผู้ยืม
  *   คืน [index => ['label', 'level', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other',
  *                  'loans', 'free', 'image', 'fy']]
@@ -161,6 +162,7 @@ function eq_loan_groups(?array $activeLoans = null): array
         $types[(int)$tid] = $blank(['label' => $name, 'level' => 'type', 'type_id' => (int)$tid, 'hold' => $hold, 'verb' => $hold ? 'ถือครอง' : 'ยืมอยู่',
             'icon' => eq_type_icon($name), 'filter' => ['type' => (int)$tid] + ($hold ? ['hold' => 1] : [])]);
     }
+    $brands = [];                                            // แท็บเล็ตแยกตามยี่ห้อ
     $models = [];                                            // แท็บเล็ตแยกตามรุ่น
     $today = date('Y-m-d');
     $add = function (array &$g, array $r, string $mdl, ?array $loan) use ($today, $photos) {
@@ -206,14 +208,29 @@ function eq_loan_groups(?array $activeLoans = null): array
         $loan = $activeLoans[(int)$r['id']] ?? null;
         $add($types[$tid], $r, $mdl, $loan);
         if (preg_match('/tablet|แท็บเล็ต/iu', (string)$r['type_name'])) {
+            $brand = trim(preg_split('/\s+/u', trim((string)$r['brand']))[0] ?? '');
+            $bk = mb_strtolower($brand) ?: '-';
+            $brands[$bk] ??= $blank(['label' => 'แท็บเล็ต ' . ($brand !== '' ? $brand : '(ไม่ระบุยี่ห้อ)'), 'level' => 'brand', 'type_id' => $tid,
+                'hold' => $types[$tid]['hold'], 'verb' => $types[$tid]['verb'], 'icon' => 'bi-tablet',
+                'filter' => ['type' => $tid] + ($brand !== '' ? ['q' => $brand] : [])]);
+            $add($brands[$bk], $r, $mdl, $loan);
             $mk = mb_strtolower($mdl);
-            $models[$mk] ??= $blank(['label' => $mdl, 'level' => 'model', 'type_id' => $tid, 'hold' => $types[$tid]['hold'],
+            $models[$mk] ??= $blank(['label' => $mdl, 'level' => 'model', 'type_id' => $tid, 'hold' => $types[$tid]['hold'], 'brand_key' => $bk,
                 'verb' => $types[$tid]['verb'], 'icon' => 'bi-tablet', 'filter' => ['type' => $tid, 'model' => $mdl]]);
             $add($models[$mk], $r, $mdl, $loan);
         }
     }
+    uasort($brands, fn($a, $b) => [$b['total'], $a['label']] <=> [$a['total'], $b['label']]);   // ยี่ห้อที่มีมากก่อน
     uasort($models, fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);   // รุ่นใหม่ก่อน
-    $out = array_merge(array_values($types), array_values($models));
+    $out = array_merge(array_values($types), array_values($brands));
+    $brandIdx = [];                                          // key ยี่ห้อ → index ใน $out
+    foreach (array_keys($brands) as $n => $bk) {
+        $brandIdx[$bk] = count($types) + $n;
+    }
+    foreach ($models as $m) {
+        $m['parent'] = $brandIdx[$m['brand_key']] ?? null;
+        $out[] = $m;
+    }
     foreach ($out as &$g) {
         arsort($g['imgs']);                                  // รูปตัวแทน = รูปที่ใช้มากที่สุด
         $g['image'] = array_key_first($g['imgs']);

@@ -22,9 +22,13 @@ $numLink = function (int $n, string $loan = '', ?string $model = null, string $c
     return '<a href="' . h($href) . '" class="num-link ' . $cls . '">' . number_format($n) . '</a>';
 };
 $who = $g['hold'] ? 'ผู้ถือครอง/ผู้ยืม' : 'ผู้ยืม';
-// แถบเมนู: ประเภทครุภัณฑ์ทั้งหมด · รุ่นแท็บเล็ตแสดงเฉพาะเมื่อดูประเภทแท็บเล็ต (หรือรุ่นแท็บเล็ต)
-$tabletType = $g['level'] === 'model' || preg_match('/tablet|แท็บเล็ต/iu', $g['label']) ? $g['type_id'] : 0;
-$navGroups = array_filter($groups, fn($x) => $x['level'] === 'type' || ($tabletType && $x['type_id'] === $tabletType));
+// แถบเมนู 2 ชั้น: ชั้นบน = ประเภทครุภัณฑ์ · ชั้นล่าง (เฉพาะเมื่อดูแท็บเล็ต) = แท็บเล็ตแยกตามยี่ห้อ
+//   หน้ารายรุ่น (คลิกจากการ์ดแท็บเล็ตแยกตามรุ่น) → เลือกประเภทแท็บเล็ต + ยี่ห้อของรุ่นนั้น
+$isTabletCtx = $g['level'] !== 'type' || preg_match('/tablet|แท็บเล็ต/iu', $g['label']);
+$activeType = $g['level'] === 'type' ? $gi : array_key_first(array_filter($groups, fn($x) => $x['level'] === 'type' && $x['type_id'] === $g['type_id']));
+$activeBrand = $g['level'] === 'brand' ? $gi : ($g['parent'] ?? null);
+$navTypes = array_filter($groups, fn($x) => $x['level'] === 'type');
+$navBrands = $isTabletCtx ? array_filter($groups, fn($x) => $x['level'] === 'brand' && $x['type_id'] === $g['type_id']) : [];
 
 $pageTitle = 'สรุปการยืม ' . $g['label'];
 $pageActions = '<a href="equipment" class="btn btn-light"><i class="bi bi-arrow-left"></i> ครุภัณฑ์</a>'
@@ -32,13 +36,21 @@ $pageActions = '<a href="equipment" class="btn btn-light"><i class="bi bi-arrow-
     . '<button type="button" class="btn btn-outline-secondary" onclick="print()"><i class="bi bi-printer"></i> พิมพ์</button>';
 require __DIR__ . '/header.php';
 ?>
-<ul class="nav nav-pills mb-3 no-print">
-  <?php $prevLv = 'type'; foreach ($navGroups as $i => $x): ?>
-    <?php if ($x['level'] !== $prevLv): $prevLv = $x['level']; ?><li class="nav-item vr mx-2"></li><?php endif; ?>
-    <li class="nav-item"><a class="nav-link<?= $i === $gi ? ' active' : '' ?>" href="equipment_group?g=<?= $i ?>"><?= h($x['label']) ?>
-      <span class="badge <?= $i === $gi ? 'text-bg-light' : 'text-bg-secondary' ?> ms-1"><?= (int)$x['borrowed'] ?>/<?= (int)$x['total'] ?></span></a></li>
+<ul class="nav nav-pills <?= $navBrands ? 'mb-2' : 'mb-3' ?> no-print">
+  <?php foreach ($navTypes as $i => $x): $on = $i === $activeType; ?>
+    <li class="nav-item"><a class="nav-link<?= $on ? ' active' : '' ?>" href="equipment_group?g=<?= $i ?>"><?= h($x['label']) ?>
+      <span class="badge <?= $on ? 'text-bg-light' : 'text-bg-secondary' ?> ms-1"><?= (int)$x['borrowed'] ?>/<?= (int)$x['total'] ?></span></a></li>
   <?php endforeach; ?>
 </ul>
+<?php if ($navBrands): ?>
+<ul class="nav nav-pills nav-sub mb-3 no-print">
+  <li class="nav-item nav-sub-lbl"><i class="bi bi-arrow-return-right"></i> แยกตามยี่ห้อ</li>
+  <?php foreach ($navBrands as $i => $x): $on = $i === $activeBrand; ?>
+    <li class="nav-item"><a class="nav-link<?= $on ? ' active' : '' ?>" href="equipment_group?g=<?= $i ?>"><?= h($x['label']) ?>
+      <span class="badge <?= $on ? 'text-bg-light' : 'text-bg-secondary' ?> ms-1"><?= (int)$x['borrowed'] ?>/<?= (int)$x['total'] ?></span></a></li>
+  <?php endforeach; ?>
+</ul>
+<?php endif; ?>
 
 <div class="row g-3 mb-4" data-reveal>
   <?php foreach ([[$g['verb'], $g['borrowed'], 'primary', 'bi-box-arrow-up-right', 'borrowed'], ['คงเหลือ', $g['available'], 'success', 'bi-check-circle', 'available'],
@@ -100,6 +112,9 @@ require __DIR__ . '/header.php';
 </div>
 <?php endif; ?>
 <style>
+.nav-sub{align-items:center;gap:.15rem;padding:.35rem .5rem;margin-left:1rem;border-left:3px solid var(--bs-border-color,#dee2e6);background:var(--bs-tertiary-bg,#f8f9fa);border-radius:0 10px 10px 0}
+.nav-sub .nav-link{padding:.25rem .7rem;font-size:.9rem}
+.nav-sub-lbl{font-size:.8rem;color:#6c757d;margin-right:.35rem}
 .who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem}
 .who-card{display:flex;gap:.7rem;align-items:center;padding:.6rem .75rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
 .who-card.is-over{border-color:#fca5a5;background:#fef2f2}
