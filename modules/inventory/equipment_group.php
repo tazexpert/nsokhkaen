@@ -70,16 +70,35 @@ require __DIR__ . '/header.php';
   <div class="card-header d-flex align-items-center flex-wrap gap-2"><strong><i class="bi bi-people-fill text-primary"></i> <?= $who ?></strong></div>
   <div class="card-body">
     <?php if ($g['loans']): ?>
-    <div class="who-grid" data-reveal>
-      <?php foreach ($g['loans'] as $i => $l): ?>
-      <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($i, 12) * 40 ?>ms"
-         title="<?= h($l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>">
-        <span class="who-photo"><?php if ($l['image']): ?><img src="<?= h(upload_url($l['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($g['icon']) ?>"></i><?php endif; ?></span>
-        <span class="min-w-0"><span class="d-block fw-semibold text-truncate"><?= h($l['name']) ?></span>
-          <span class="d-block small text-muted text-truncate"><?= h($l['model']) ?></span></span>
-      </a>
-      <?php endforeach; ?>
-    </div>
+    <?php
+    // แยกตามรุ่น (ลำดับเดียวกับตาราง "แยกตามรุ่น": รุ่นใหม่ก่อน) — ภายในรุ่น: เกินกำหนด/ใกล้ครบกำหนดก่อน
+    $byModel = array_fill_keys(array_keys($g['models']), []);
+    foreach ($g['loans'] as $l) {
+        $byModel[$l['model']][] = $l;
+    }
+    $byModel = array_filter($byModel);
+    $n = 0;
+    ?>
+    <?php foreach ($byModel as $mdl => $ls): $md = $g['models'][$mdl] ?? null; ?>
+    <section class="who-model">
+      <div class="who-model-head">
+        <?= eq_thumb($md['image'] ?? null, 56, $g['label'], $mdl) ?>
+        <div class="min-w-0">
+          <div class="fw-bold text-truncate"><?= h($mdl) ?></div>
+          <div class="small text-muted"><?= $g['verb'] ?> <strong class="text-primary"><?= count($ls) ?></strong><?= $md ? ' จาก ' . number_format($md['total']) . ' เครื่อง' : '' ?><?= !empty($md['fy']) ? ' · ปีงบ ' . $md['fy'] : '' ?></div>
+        </div>
+      </div>
+      <div class="who-grid" data-reveal>
+        <?php foreach ($ls as $l): ?>
+        <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($n++, 12) * 40 ?>ms"
+           title="<?= h($l['name'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>">
+          <span class="min-w-0"><span class="d-block fw-semibold text-truncate"><?= h($l['name']) ?></span>
+            <span class="d-block small text-muted text-truncate"><span class="font-monospace"><?= h($l['asset']) ?></span><?php if ($l['over']): ?> <span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?></span></span>
+        </a>
+        <?php endforeach; ?>
+      </div>
+    </section>
+    <?php endforeach; ?>
     <?php else: ?><div class="text-center text-muted py-4">ยังไม่มี<?= $who ?> — ว่างทุกเครื่อง</div><?php endif; ?>
   </div>
 </div>
@@ -115,13 +134,13 @@ require __DIR__ . '/header.php';
 .nav-sub{align-items:center;gap:.15rem;padding:.35rem .5rem;margin-left:1rem;border-left:3px solid var(--bs-border-color,#dee2e6);background:var(--bs-tertiary-bg,#f8f9fa);border-radius:0 10px 10px 0}
 .nav-sub .nav-link{padding:.25rem .7rem;font-size:.9rem}
 .nav-sub-lbl{font-size:.8rem;color:#6c757d;margin-right:.35rem}
-.who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem}
-.who-card{display:flex;gap:.7rem;align-items:center;padding:.6rem .75rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
-.who-photo{flex:none;width:52px;height:52px;border-radius:12px;border:1px solid var(--bs-border-color,#dee2e6);background:#fff;display:grid;place-items:center;overflow:hidden;color:#adb5bd;font-size:1.5rem}
-.who-photo img{width:100%;height:100%;object-fit:contain;padding:3px}
+.who-model+.who-model{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--bs-border-color,#e5e7eb)}
+.who-model-head{display:flex;align-items:center;gap:.75rem;margin-bottom:.65rem}
+.who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.5rem}
+.who-card{display:flex;gap:.5rem;align-items:center;padding:.45rem .7rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
 .who-card.is-over{border-color:#fca5a5;background:#fef2f2}
 .who-card:hover{color:inherit;border-color:var(--bs-primary)}
-@media print{.who-grid{grid-template-columns:repeat(3,1fr)}.who-card{break-inside:avoid}}
+@media print{.who-grid{grid-template-columns:repeat(4,1fr)}.who-card{break-inside:avoid}.who-model{break-inside:avoid-page}}
 .num-link{text-decoration:none;font-weight:600;border-bottom:1px dashed currentColor}
 .num-link:hover{border-bottom-style:solid}
 .bar-fill.grp-ok{background:linear-gradient(90deg,#2ed8b6,#59e0c5)}
