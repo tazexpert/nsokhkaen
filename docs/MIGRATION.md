@@ -289,6 +289,7 @@ Navicat: คลิกขวาที่ connection → Execute SQL File… → �
 | `20261216_cal_plan_leave.sql` | ปฏิทิน: ลงแผนการลาในแผนการปฏิบัติงาน — ลากิจ (ลก) / ลาป่วย (ลป) / ลาพักผ่อน (ลพ) (`cal_plan_leave`) · CREATE TABLE อย่างเดียว |
 | `20261217_cal_holidays.sql` | ปฏิทิน: วันหยุดราชการ/วันหยุดพิเศษนอกจากเสาร์-อาทิตย์ (`cal_holidays`) — เมนู "วันหยุด" (ผู้ดูแลปฏิทิน) · CREATE TABLE อย่างเดียว |
 | `20261218_kpi_checkers.sql` | ระบบตัวชี้วัด: ขั้นตอนตรวจงาน ผู้ปฏิบัติส่งงาน → ผู้ตรวจงานตรวจ (ผ่าน/ส่งกลับแก้ไข) → ผู้ควบคุมตัวชี้วัดอนุมัติ (`kpi_indicator_checkers`, `kpi_activity_checkers`, `kpi_checks`) · CREATE TABLE อย่างเดียว |
+| `20261219_kpi_approvers.sql` | ระบบตัวชี้วัด: ผู้อนุมัติข้อมูล — ผู้ปฏิบัติบันทึกครบถ้วน → ผู้ตรวจงานตรวจสอบ → **ผู้อนุมัติข้อมูล**อนุมัติ (บันทึกวันที่ทุกขั้น · แจ้งผู้ควบคุมตัวชี้วัดและสถิติจังหวัด/ผู้รักษาราชการแทน) (`kpi_indicator_approvers`, `kpi_activity_approvers`, `kpi_approvals`) · CREATE TABLE อย่างเดียว · รันหลัง 20261218 |
 | `20261208_payslip_loan_gsb.sql` | สลิปเงินเดือน: รายการหักข้อ 7 เงินกู้ธนาคารออมสิน (`pay_slips.loan_gsb`) · นำเข้าไฟล์ได้จากคอลัมน์ "เงินกู้ธนาคารออมสิน" |
 | `20261207_cal_rota.sql` | ปฏิทิน: การจัดเวรกิจกรรม (`cal_rota_members`, `cal_rota_turns`) — ลำดับข้าราชการ 6 คน + กลุ่มกิจกรรม 3 กลุ่ม (ใส่รายชื่อเริ่มต้นให้เมื่อยังว่าง) |
 
@@ -346,6 +347,7 @@ mysql -u root -p --default-character-set=utf8mb4 nsokhkaen < database/migrations
 mysql -u root -p --default-character-set=utf8mb4 nsokhkaen < database/migrations/20261216_cal_plan_leave.sql
 mysql -u root -p --default-character-set=utf8mb4 nsokhkaen < database/migrations/20261217_cal_holidays.sql
 mysql -u root -p --default-character-set=utf8mb4 nsokhkaen < database/migrations/20261218_kpi_checkers.sql
+mysql -u root -p --default-character-set=utf8mb4 nsokhkaen < database/migrations/20261219_kpi_approvers.sql
 ```
 
 หลังอัปเดต:

@@ -1241,6 +1241,40 @@ CREATE TABLE IF NOT EXISTS kpi_checks (
   CONSTRAINT fk_kpi_checks_user FOREIGN KEY (user_id) REFERENCES core_users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ผู้อนุมัติข้อมูลของตัวชี้วัด
+CREATE TABLE IF NOT EXISTS kpi_indicator_approvers (
+  indicator_id  INT UNSIGNED NOT NULL,
+  user_id       INT UNSIGNED NOT NULL,
+  PRIMARY KEY (indicator_id, user_id),
+  KEY idx_kpi_indicator_approvers_user (user_id),
+  CONSTRAINT fk_kpi_ia_ind FOREIGN KEY (indicator_id) REFERENCES kpi_indicators(id) ON DELETE CASCADE,
+  CONSTRAINT fk_kpi_ia_user FOREIGN KEY (user_id) REFERENCES core_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ผู้อนุมัติข้อมูลรายกิจกรรม (ไม่ระบุ = ผู้อนุมัติข้อมูลของตัวชี้วัดทุกคน)
+CREATE TABLE IF NOT EXISTS kpi_activity_approvers (
+  activity_id  INT UNSIGNED NOT NULL,
+  user_id      INT UNSIGNED NOT NULL,
+  PRIMARY KEY (activity_id, user_id),
+  KEY idx_kpi_activity_approvers_user (user_id),
+  CONSTRAINT fk_kpi_aa_act FOREIGN KEY (activity_id) REFERENCES kpi_activities(id) ON DELETE CASCADE,
+  CONSTRAINT fk_kpi_aa_user FOREIGN KEY (user_id) REFERENCES core_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- บันทึกการอนุมัติข้อมูล (ข้อความ/ไฟล์อยู่ใน kpi_progress ที่ progress_id) · วันที่อนุมัติ = created_at
+CREATE TABLE IF NOT EXISTS kpi_approvals (
+  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  activity_id  INT UNSIGNED NOT NULL,
+  progress_id  INT UNSIGNED NULL,
+  user_id      INT UNSIGNED NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_kpi_approvals_act (activity_id, id),
+  KEY idx_kpi_approvals_prog (progress_id),
+  CONSTRAINT fk_kpi_approvals_act FOREIGN KEY (activity_id) REFERENCES kpi_activities(id) ON DELETE CASCADE,
+  CONSTRAINT fk_kpi_approvals_prog FOREIGN KEY (progress_id) REFERENCES kpi_progress(id) ON DELETE CASCADE,
+  CONSTRAINT fk_kpi_approvals_user FOREIGN KEY (user_id) REFERENCES core_users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ############################################################################
 -- ส่วนที่ 2: ย้ายข้อมูลระบบวัสดุ (database/legacy/01_inventory.sql)
 -- ############################################################################

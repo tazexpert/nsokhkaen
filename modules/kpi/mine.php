@@ -2,6 +2,7 @@
 /**
  * งานของฉัน: กิจกรรม/หลักฐานที่ได้รับมอบ (ทุกปีงบประมาณ/รอบ ที่ยังไม่อนุมัติ + ที่อนุมัติแล้วในรอบปัจจุบัน) เรียงตามวันที่ต้องส่ง
  *   + งานที่รอฉันตรวจ (เป็นผู้ตรวจงาน · ผู้ปฏิบัติส่งแล้ว ยังไม่ตรวจผ่าน)
+ *   + งานที่รอฉันอนุมัติข้อมูล (เป็นผู้อนุมัติข้อมูล · ตรวจสอบผ่านแล้ว / ส่งแล้วถ้าไม่มีผู้ตรวจงาน)
  */
 require_once __DIR__ . '/bootstrap.php';
 $me = require_module(KPI_MODULE);
@@ -20,25 +21,34 @@ if (kpi_has_checkers()) {      // ตัวชี้วัดที่เป็�
     $st->execute([$myId, $myId]);
     $ids = array_values(array_unique(array_merge($ids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)))));
 }
+if (kpi_has_approvers()) {     // ตัวชี้วัดที่เป็นผู้อนุมัติข้อมูล
+    $st = db()->prepare('SELECT indicator_id FROM kpi_indicator_approvers WHERE user_id = ?
+        UNION SELECT a.indicator_id FROM kpi_activity_approvers aa JOIN kpi_activities a ON a.id = aa.activity_id WHERE aa.user_id = ?');
+    $st->execute([$myId, $myId]);
+    $ids = array_values(array_unique(array_merge($ids, array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)))));
+}
 $indUsers = kpi_indicator_users($ids);
 $indCheckers = kpi_indicator_checkers($ids);
+$indApprovers = kpi_indicator_approvers($ids);
 $items = [];
 foreach ($ids as $iid) {
     $ind = kpi_get($iid);
-    foreach (kpi_structure($iid, $indUsers[$iid] ?? [], $indCheckers[$iid] ?? []) as $l) {
+    foreach (kpi_structure($iid, $indUsers[$iid] ?? [], $indCheckers[$iid] ?? [], $indApprovers[$iid] ?? []) as $l) {
         foreach ($l['activities'] as $a) {
             $current = (int)$ind['fiscal_year'] === $fy && (int)$ind['round_no'] === $round;
             if (in_array($myId, $a['users'], true) && ($a['status'] !== 'done' || $current)) {
-                $items[] = $a + ['ind' => $ind, 'level_no' => $l['level_no'], 'as_checker' => false];
+                $items[] = $a + ['ind' => $ind, 'level_no' => $l['level_no'], 'as_checker' => false, 'as_approver' => false];
             } elseif (in_array($myId, $a['checkers'], true) && $a['status'] === 'submitted' && !$a['checked']) {
-                $items[] = $a + ['ind' => $ind, 'level_no' => $l['level_no'], 'as_checker' => true];
+                $items[] = $a + ['ind' => $ind, 'level_no' => $l['level_no'], 'as_checker' => true, 'as_approver' => false];
+            } elseif (in_array($myId, $a['approvers'], true) && $a['awaiting']) {
+                $items[] = $a + ['ind' => $ind, 'level_no' => $l['level_no'], 'as_checker' => false, 'as_approver' => true];
             }
         }
     }
 }
-// รอฉันตรวจ → ยังไม่ส่ง (ตามวันที่ต้องส่ง · ไม่ระบุวันไว้ท้าย) → ส่งแล้ว → อนุมัติแล้ว
+// รอฉันตรวจ/อนุมัติ → ยังไม่ส่ง (ตามวันที่ต้องส่ง · ไม่ระบุวันไว้ท้าย) → ส่งแล้ว → อนุมัติแล้ว
 $rank = ['pending' => 1, 'submitted' => 2, 'done' => 3];
-$rk = fn($a) => $a['as_checker'] ? 0 : $rank[$a['status']];
+$rk = fn($a) => $a['as_checker'] || $a['as_approver'] ? 0 : $rank[$a['status']];
 usort($items, fn($a, $b) => [$rk($a), $a['due_date'] ?? '9999', $a['id']] <=> [$rk($b), $b['due_date'] ?? '9999', $b['id']]);
 
 $pageTitle = 'งานของฉัน';
@@ -50,7 +60,7 @@ require __DIR__ . '/header.php';
   <div class="list-group list-group-flush" data-reveal>
     <?php foreach ($items as $i => $a): ?>
       <a href="indicator?id=<?= (int)$a['indicator_id'] ?>#act-<?= (int)$a['id'] ?>" class="list-group-item list-group-item-action d-flex gap-3 align-items-center reveal-item" style="--d:<?= min($i, 10) * 40 ?>ms">
-        <div class="text-nowrap" style="min-width:7.5rem"><?= $a['as_checker'] ? '<span class="badge text-bg-info"><i class="bi bi-search"></i> รอฉันตรวจ</span>' : kpi_status_badge($a) ?>
+        <div class="text-nowrap" style="min-width:7.5rem"><?= $a['as_checker'] ? '<span class="badge text-bg-info"><i class="bi bi-search"></i> รอฉันตรวจ</span>' : ($a['as_approver'] ? '<span class="badge text-bg-success"><i class="bi bi-patch-check"></i> รอฉันอนุมัติข้อมูล</span>' : kpi_status_badge($a)) ?>
           <div class="small text-muted mt-1"><?= $a['due_date'] ? 'ส่งภายใน ' . h(thai_date($a['due_date'])) : 'ไม่ระบุวันส่ง' ?></div></div>
         <div class="min-w-0"><div class="fw-semibold"><?= h(mb_strimwidth(preg_replace('/\s+/u', ' ', $a['title']), 0, 180, '…')) ?></div>
           <div class="small text-muted"><?= h(kpi_round_text((int)$a['ind']['fiscal_year'], (int)$a['ind']['round_no'], false)) ?> · ตัวชี้วัด<?= $a['ind']['code'] ? 'ที่ ' . h($a['ind']['code']) : '' ?> <?= h(mb_strimwidth($a['ind']['name'], 0, 100, '…')) ?> · ระดับ <?= (int)$a['level_no'] ?></div></div>

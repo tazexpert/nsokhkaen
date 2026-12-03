@@ -1,9 +1,10 @@
 <?php
 /**
  * รายละเอียดตัวชี้วัด — แบบฟอร์มรายละเอียดตัวชี้วัด (ชื่อ หน่วยวัด น้ำหนัก คำอธิบาย เกณฑ์การให้คะแนน หมายเหตุ ผู้ควบคุม/ผู้จัดเก็บข้อมูล)
- *   ผู้ปฏิบัติของกิจกรรม: บันทึกความก้าวหน้า + แนบไฟล์หลักฐาน / ลิงก์ · ติ๊ก "ส่งงานแล้ว" = สถานะส่งแล้ว รอตรวจ
- *   ผู้ตรวจงานของกิจกรรม: รายงานผลการตรวจ + แนบไฟล์ · ตรวจผ่าน (รออนุมัติ) / ส่งกลับให้ผู้ปฏิบัติแก้ไข (กลับเป็น "ยังไม่ส่ง")
- *   ผู้ควบคุมตัวชี้วัด/ผู้ดูแล: อนุมัติงาน (ให้คะแนนได้ถ้ามี — คะแนนรวม = ผลรวมคะแนนที่อนุมัติแล้ว ไม่เกินคะแนนเต็มของระดับ)
+ *   ผู้ปฏิบัติของกิจกรรม: บันทึกความก้าวหน้า + แนบไฟล์หลักฐาน / ลิงก์ · ติ๊ก "ดำเนินการ/เก็บรวบรวมครบถ้วนแล้ว" = ส่งงาน (บันทึกวันที่ส่ง)
+ *   ผู้ตรวจงานของกิจกรรม: รายงานผลการตรวจ + แนบไฟล์ · ตรวจสอบข้อมูลแล้ว (ผ่าน) / ส่งกลับให้ผู้ปฏิบัติแก้ไข (กลับเป็น "ยังไม่ส่ง")
+ *   ผู้อนุมัติข้อมูลของกิจกรรม: อนุมัติข้อมูลแล้ว (บันทึกวันที่อนุมัติ) — หลังตรวจสอบผ่าน (หรือหลังส่งงาน ถ้าไม่มีผู้ตรวจงาน)
+ *   ผู้ควบคุมตัวชี้วัด / สถิติจังหวัด: ดูภาพรวมและวันที่ของทุกขั้น · ไม่มีผู้อนุมัติข้อมูล = ผู้ควบคุมอนุมัติเอง (แบบเดิม) · ผู้ดูแลปรับสถานะได้เสมอ
  */
 require_once __DIR__ . '/bootstrap.php';
 $me = require_module(KPI_MODULE);
@@ -17,7 +18,8 @@ if (!$ind) {
 $canManage = kpi_can_manage($ind);
 $indUsers = kpi_indicator_users([$id])[$id] ?? [];
 $indCheckers = kpi_indicator_checkers([$id])[$id] ?? [];
-$levels = kpi_structure($id, $indUsers, $indCheckers);
+$indApprovers = kpi_indicator_approvers([$id])[$id] ?? [];
+$levels = kpi_structure($id, $indUsers, $indCheckers, $indApprovers);
 $acts = [];
 foreach ($levels as $l) {
     foreach ($l['activities'] as $a) {
@@ -60,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->commit();
             audit_log('kpi_progress', '#' . $id . ' กิจกรรม #' . $aid . ($submit ? ' (ส่งหลักฐาน)' : '') . ($files ? ' · ' . count($files) . ' ไฟล์' : ''), KPI_MODULE);
-            flash($submit ? ($act['checkers'] ? 'ส่งงานแล้ว — รอผู้ตรวจงานตรวจ' : 'ส่งงานแล้ว — รอผู้ควบคุมตัวชี้วัดอนุมัติ') : 'บันทึกความก้าวหน้าแล้ว');
+            flash($submit ? ($act['checkers'] ? 'บันทึกว่าดำเนินการครบถ้วนแล้ว — รอผู้ตรวจงานตรวจสอบ' : ($act['approvers'] ? 'บันทึกว่าดำเนินการครบถ้วนแล้ว — รอผู้อนุมัติข้อมูลอนุมัติ' : 'ส่งงานแล้ว — รอผู้ควบคุมตัวชี้วัดอนุมัติ')) : 'บันทึกความก้าวหน้าแล้ว');
         } catch (RuntimeException $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -102,7 +104,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->commit();
             audit_log('kpi_check', '#' . $id . ' กิจกรรม #' . $aid . ' ' . $result . ($files ? ' · ' . count($files) . ' ไฟล์' : ''), KPI_MODULE);
-            flash(['pass' => 'ตรวจผ่านแล้ว — รอผู้ควบคุมตัวชี้วัดอนุมัติ', 'return' => 'ส่งกลับให้ผู้ปฏิบัติแก้ไขแล้ว', 'note' => 'บันทึกการตรวจแล้ว'][$result]);
+            flash(['pass' => 'บันทึกตรวจสอบข้อมูลแล้ว — รอ' . ($act['approvers'] ? 'ผู้อนุมัติข้อมูล' : 'ผู้ควบคุมตัวชี้วัด') . 'อนุมัติ', 'return' => 'ส่งกลับให้ผู้ปฏิบัติแก้ไขแล้ว', 'note' => 'บันทึกการตรวจแล้ว'][$result]);
+        } catch (RuntimeException $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            flash($ex->getMessage(), 'danger');
+        }
+        redirect($back);
+    }
+    if ($action === 'approve') {
+        if (!kpi_can_approve($act)) {
+            forbidden(KPI_MODULE, 'admin');
+        }
+        $note = trim(post('note'));
+        try {
+            $files = msg_check_files(files_array('files'));
+            if (!$act['awaiting']) {
+                throw new RuntimeException($act['status'] === 'done' ? 'อนุมัติข้อมูลไปแล้ว' : ($act['status'] === 'submitted' ? 'ผู้ตรวจงานยังไม่ได้ตรวจสอบข้อมูล' : 'ผู้ปฏิบัติยังไม่ได้บันทึกว่าดำเนินการครบถ้วน'));
+            }
+            $pdo->beginTransaction();
+            $pdo->prepare('INSERT INTO kpi_progress (activity_id, user_id, note, link, is_submit) VALUES (?, ?, ?, NULL, 0)')
+                ->execute([$aid, $me['id'], $note ?: null]);
+            $pid = (int)$pdo->lastInsertId();
+            kpi_save_files($pid, $files);
+            $pdo->prepare('INSERT INTO kpi_approvals (activity_id, progress_id, user_id) VALUES (?, ?, ?)')->execute([$aid, $pid, $me['id']]);
+            $pdo->prepare("UPDATE kpi_activities SET status = 'done', reviewed_by = ?, reviewed_at = NOW() WHERE id = ?")->execute([$me['id'], $aid]);
+            $pdo->commit();
+            audit_log('kpi_approve', '#' . $id . ' กิจกรรม #' . $aid, KPI_MODULE);
+            flash('บันทึกอนุมัติข้อมูลแล้ว');
         } catch (RuntimeException $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -126,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect($back);
     }
-    if ($action === 'review' && $canManage) {
+    if ($action === 'review' && kpi_can_review($ind, $act)) {
         $status = post('status');
         $status = isset(KPI_STATUS[$status]) ? $status : 'pending';
         $score = trim(post('score')) === '' ? null : round((float)post('score'), 2);
@@ -181,6 +211,9 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
       <?php if ($indCheckers): ?>
       <dt class="col-sm-3 col-lg-2">ผู้ตรวจงาน</dt><dd class="col-sm-9 col-lg-10"><?= h($names_of($indCheckers)) ?></dd>
       <?php endif; ?>
+      <?php if ($indApprovers): ?>
+      <dt class="col-sm-3 col-lg-2">ผู้อนุมัติข้อมูล</dt><dd class="col-sm-9 col-lg-10"><?= h($names_of($indApprovers)) ?></dd>
+      <?php endif; ?>
       <?php if (trim((string)$ind['description']) !== ''): ?>
       <dt class="col-sm-3 col-lg-2">คำอธิบาย</dt><dd class="col-sm-9 col-lg-10 kpi-desc"><?= kpi_text($ind['description']) ?></dd>
       <?php endif; ?>
@@ -195,13 +228,14 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
       <span class="kpi-issue"><?= kpi_text($l['issue']) ?></span>
       <?php if ($l['max_score'] !== null): ?><span class="badge text-bg-light ms-auto"><?= kpi_num($l['max_score']) ?> คะแนน</span><?php endif; ?></div>
     <div class="list-group list-group-flush">
-      <?php foreach ($l['activities'] as $a): $aid = (int)$a['id']; $plist = $progress[$aid] ?? []; $mine = in_array($myId, $a['users'], true) || in_array($myId, $a['checkers'], true);
-        $canReport = kpi_can_report($ind, $a); $canCheck = kpi_can_check($a); ?>
+      <?php foreach ($l['activities'] as $a): $aid = (int)$a['id']; $plist = $progress[$aid] ?? []; $mine = in_array($myId, $a['users'], true) || in_array($myId, $a['checkers'], true) || in_array($myId, $a['approvers'], true);
+        $canReport = kpi_can_report($ind, $a); $canCheck = kpi_can_check($a); $canApprove = kpi_can_approve($a); $canReview = kpi_can_review($ind, $a); ?>
         <div class="list-group-item kpi-act-view<?= $mine ? ' mine' : '' ?>" id="act-<?= $aid ?>">
           <div class="row g-2">
             <div class="col-lg-5"><div class="fw-semibold"><?= kpi_text($a['title']) ?></div>
               <div class="small text-muted mt-1"><i class="bi bi-person-check"></i> <?= h($names_of($a['users']) ?: 'ยังไม่ระบุผู้ปฏิบัติ') ?></div>
-              <?php if ($a['checkers']): ?><div class="small text-muted"><i class="bi bi-search"></i> ผู้ตรวจงาน: <?= h($names_of($a['checkers'])) ?></div><?php endif; ?></div>
+              <?php if ($a['checkers']): ?><div class="small text-muted"><i class="bi bi-search"></i> ผู้ตรวจงาน: <?= h($names_of($a['checkers'])) ?></div><?php endif; ?>
+              <?php if ($a['approvers']): ?><div class="small text-muted"><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล: <?= h($names_of($a['approvers'])) ?></div><?php endif; ?></div>
             <div class="col-lg-4 small"><?= trim((string)$a['score_rule']) !== '' ? kpi_text($a['score_rule']) : '<span class="text-muted">-</span>' ?></div>
             <div class="col-lg-3 text-lg-end">
               <div><?= kpi_status_badge($a) ?> <?php if ($a['status'] === 'done' && $a['score'] !== null): ?><span class="badge text-bg-primary"><?= kpi_num($a['score']) ?><?= $a['max_score'] !== null ? ' / ' . kpi_num($a['max_score']) : '' ?> คะแนน</span><?php elseif ($a['max_score'] !== null): ?><span class="small text-muted"><?= kpi_num($a['max_score']) ?> คะแนน</span><?php endif; ?></div>
@@ -211,12 +245,37 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
             </div>
           </div>
 
+          <?php if ($a['checkers'] || $a['approvers']):
+            // ขั้นตอน: วันที่ของแต่ละขั้น = วันที่ผู้นั้นกดบันทึก
+            $sentRow = null;
+            foreach ($plist as $p) { if ($p['is_submit']) { $sentRow = $p; break; } }
+            $sent = $a['status'] !== 'pending' && $a['submitted_at'];
+            $lc = $a['last_check'];
+            $chkOk = $sent && $lc && $lc['result'] === 'pass' && $lc['created_at'] >= (string)$a['submitted_at'];
+            $apOk = $a['status'] === 'done';
+            $apBy = $a['last_approval'] ? (int)$a['last_approval']['user_id'] : (int)$a['reviewed_by'];
+            $apAt = $a['last_approval'] && $a['last_approval']['created_at'] >= (string)$a['submitted_at'] ? $a['last_approval']['created_at'] : $a['reviewed_at'];
+            $stamp = fn($dt, $uid) => h(thai_date($dt)) . ' ' . h(substr((string)$dt, 11, 5)) . ' น.' . ($uid && isset($names[$uid]) ? ' · ' . h($names[$uid]) : '');
+            $steps = [['ผู้ปฏิบัติ', 'ดำเนินการ/เก็บรวบรวมครบถ้วน', $sent, $sent ? $stamp($a['submitted_at'], $sentRow ? (int)$sentRow['user_id'] : 0) : ($a['returned'] ? 'ส่งกลับแก้ไข' : 'ยังไม่บันทึก')]];
+            if ($a['checkers']) {
+                $steps[] = ['ผู้ตรวจงาน', 'ตรวจสอบข้อมูลแล้ว', $chkOk, $chkOk ? $stamp($lc['created_at'], (int)$lc['user_id']) : ($sent ? 'รอตรวจสอบ' : '-')];
+            }
+            $steps[] = [$a['approvers'] ? 'ผู้อนุมัติข้อมูล' : 'ผู้ควบคุมตัวชี้วัด', 'อนุมัติข้อมูลแล้ว', $apOk, $apOk && $apAt ? $stamp($apAt, $apBy) : ($a['awaiting'] ? 'รออนุมัติ' : '-')]; ?>
+            <div class="kpi-steps mt-2">
+              <?php foreach ($steps as $si => [$who, $what, $ok, $when]): ?>
+                <div class="kpi-step<?= $ok ? ' ok' : '' ?>"><span class="kpi-step-no"><?= $ok ? '<i class="bi bi-check-lg"></i>' : $si + 1 ?></span>
+                  <div><div class="small fw-semibold"><?= h($who) ?>: <?= h($what) ?></div><div class="small <?= $ok ? 'text-success' : 'text-muted' ?>"><?= $when ?></div></div></div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
           <?php if ($plist): ?>
             <div class="kpi-progress mt-2">
               <?php foreach ($plist as $p): ?>
                 <div class="kpi-prog-item">
                   <div class="small text-muted"><i class="bi bi-person"></i> <?= h(preg_replace('/\s+/u', ' ', (string)$p['full_name'])) ?> · <?= h(thai_date($p['created_at'])) ?> <?= h(substr($p['created_at'], 11, 5)) ?> น.
-                    <?= $p['is_submit'] ? '<span class="badge text-bg-warning ms-1">ส่งงาน</span>' : '' ?>
+                    <?= $p['is_submit'] ? '<span class="badge text-bg-warning ms-1">ดำเนินการครบถ้วน (ส่งงาน)</span>' : '' ?>
+                    <?= !empty($p['is_approval']) ? '<span class="badge text-bg-success ms-1"><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล · อนุมัติข้อมูลแล้ว</span>' : '' ?>
                     <?php if ($p['check_result'] !== null && isset(KPI_CHECK_RESULT[$p['check_result']])): [$cl, $cc] = KPI_CHECK_RESULT[$p['check_result']]; ?>
                       <span class="badge text-bg-<?= $cc ?> ms-1"><i class="bi bi-search"></i> ผู้ตรวจงาน · <?= h($cl) ?></span><?php endif; ?>
                     <?php if ($canManage || (int)$p['user_id'] === $myId): ?>
@@ -234,11 +293,12 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
             </div>
           <?php endif; ?>
 
-          <?php if ($canReport || $canManage || $canCheck): ?>
+          <?php if ($canReport || $canReview || $canCheck || $canApprove): ?>
           <div class="d-flex gap-2 mt-2 no-print flex-wrap">
             <?php if ($canReport): ?><button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#prog-<?= $aid ?>"><i class="bi bi-upload"></i> บันทึกความก้าวหน้า / ส่งงาน</button><?php endif; ?>
             <?php if ($canCheck): ?><button class="btn btn-sm btn-outline-info" type="button" data-bs-toggle="collapse" data-bs-target="#chk-<?= $aid ?>"><i class="bi bi-search"></i> รายงานผลการตรวจงาน</button><?php endif; ?>
-            <?php if ($canManage): ?><button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#rev-<?= $aid ?>"><i class="bi bi-clipboard-check"></i> อนุมัติงาน</button><?php endif; ?>
+            <?php if ($canApprove): ?><button class="btn btn-sm btn-success" type="button" data-bs-toggle="collapse" data-bs-target="#apv-<?= $aid ?>"><i class="bi bi-patch-check"></i> อนุมัติข้อมูล</button><?php endif; ?>
+            <?php if ($canReview): ?><button class="btn btn-sm btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#rev-<?= $aid ?>"><i class="bi bi-clipboard-check"></i> <?= $a['approvers'] ? 'ปรับสถานะ (ผู้ดูแล)' : 'อนุมัติงาน' ?></button><?php endif; ?>
           </div>
           <?php if ($canReport): ?>
           <form method="post" enctype="multipart/form-data" class="collapse kpi-subform mt-2" id="prog-<?= $aid ?>">
@@ -251,7 +311,7 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
                 <div class="form-text">สูงสุด <?= MSG_MAX_FILES ?> ไฟล์ · ไฟล์ละไม่เกิน <?= MSG_FILE_MAX / 1048576 ?> MB · PDF, รูปภาพ, Word, Excel, PowerPoint, ZIP</div></div>
               <div class="col-12 d-flex align-items-center gap-3 flex-wrap">
                 <div class="form-check"><input class="form-check-input" type="checkbox" name="submit" value="1" id="sub<?= $aid ?>"<?= $a['status'] !== 'pending' ? ' disabled' : '' ?>>
-                  <label class="form-check-label" for="sub<?= $aid ?>">ส่งงานแล้ว (แจ้ง<?= $a['checkers'] ? 'ผู้ตรวจงานตรวจ' : 'ผู้ควบคุมตัวชี้วัดอนุมัติ' ?>)<?= $a['status'] !== 'pending' ? ' — ส่งแล้ว' : '' ?></label></div>
+                  <label class="form-check-label" for="sub<?= $aid ?>">ดำเนินการ/เก็บรวบรวมครบถ้วนแล้ว — ส่งงาน (แจ้ง<?= $a['checkers'] ? 'ผู้ตรวจงานตรวจสอบ' : ($a['approvers'] ? 'ผู้อนุมัติข้อมูลอนุมัติ' : 'ผู้ควบคุมตัวชี้วัดอนุมัติ') ?>)<?= $a['status'] !== 'pending' ? ' — ส่งแล้ว' : '' ?></label></div>
                 <button class="btn btn-sm btn-primary ms-auto"><i class="bi bi-save"></i> บันทึก</button>
               </div>
             </div>
@@ -276,7 +336,22 @@ $names_of = fn(array $ids) => implode(', ', array_filter(array_map(fn($u) => $na
             </div>
           </form>
           <?php endif; ?>
-          <?php if ($canManage): ?>
+          <?php if ($canApprove): ?>
+          <form method="post" enctype="multipart/form-data" class="collapse kpi-subform approve mt-2" id="apv-<?= $aid ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="approve"><input type="hidden" name="activity_id" value="<?= $aid ?>">
+            <?php if ($a['awaiting']): ?>
+            <div class="row g-2">
+              <div class="col-lg-6"><label class="form-label small mb-0">หมายเหตุ (ถ้ามี)</label><textarea name="note" class="form-control form-control-sm" rows="2"></textarea></div>
+              <div class="col-lg-6"><label class="form-label small mb-0">ไฟล์ประกอบ (ถ้ามี)</label><input type="file" name="files[]" class="form-control form-control-sm" multiple></div>
+              <div class="col-12 d-flex align-items-center gap-2"><span class="small text-muted">บันทึกวันที่อนุมัติเป็นวันนี้ (<?= h(thai_date(date('Y-m-d'))) ?>)</span>
+                <button class="btn btn-sm btn-success ms-auto"><i class="bi bi-patch-check"></i> บันทึก อนุมัติข้อมูลแล้ว</button></div>
+            </div>
+            <?php else: ?>
+            <div class="small text-muted"><?= $a['status'] === 'done' ? 'อนุมัติข้อมูลแล้ว' : ($a['status'] === 'submitted' ? 'รอผู้ตรวจงานตรวจสอบข้อมูลก่อน' : 'รอผู้ปฏิบัติบันทึกว่าดำเนินการครบถ้วนก่อน') ?></div>
+            <?php endif; ?>
+          </form>
+          <?php endif; ?>
+          <?php if ($canReview): ?>
           <form method="post" class="collapse kpi-subform review mt-2" id="rev-<?= $aid ?>">
             <?= csrf_field() ?><input type="hidden" name="action" value="review"><input type="hidden" name="activity_id" value="<?= $aid ?>">
             <div class="row g-2 align-items-end">

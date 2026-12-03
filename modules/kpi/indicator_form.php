@@ -20,6 +20,7 @@ if ($ind && !kpi_can_manage($ind)) {
 [$curFy, $curR] = kpi_period_param();
 $hasOffice = kpi_has_office();
 $hasCheck = kpi_has_checkers();                      // ขั้นตรวจงาน (migration 20261218)
+$hasApv = kpi_has_approvers();                        // ผู้อนุมัติข้อมูล (migration 20261219)
 $directors = kpi_directors();                         // ผู้ควบคุมตัวชี้วัด: ผอ.กลุ่ม (แยกรายกลุ่ม) เป็นตัวเลือกแรก
 $dirOfGroup = array_map(fn($d) => $d['user_id'], $directors);   // กลุ่มงาน → ผอ.กลุ่ม (เลือกกลุ่มงานแล้วเลือกผู้ควบคุมให้)
 $dirIds = array_flip($dirOfGroup);
@@ -29,7 +30,8 @@ $f = $ind ?: ['fiscal_year' => $curFy, 'round_no' => $curR, 'is_office' => 1, 'c
               'controller_id' => $dirOfGroup[$myGroup] ?? (reset($dirOfGroup) ?: $me['id'])];
 $users = $id ? (kpi_indicator_users([$id])[$id] ?? []) : [];
 $checkers = $id ? (kpi_indicator_checkers([$id])[$id] ?? []) : [];
-$levels = $id ? kpi_structure($id, $users, $checkers) : [];
+$approvers = $id ? (kpi_indicator_approvers([$id])[$id] ?? []) : [];
+$levels = $id ? kpi_structure($id, $users, $checkers, $approvers) : [];
 $errors = [];
 
 $dec = fn($v) => ($v = trim((string)$v)) === '' ? null : round((float)str_replace(',', '', $v), 2);
@@ -49,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           'controller_id' => int_param('controller_id') ?: null, 'collector_id' => int_param('collector_id') ?: null, 'sort_order' => int_param('sort_order')];
     $users = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['users'] ?? [])))));
     $checkers = $hasCheck ? array_values(array_unique(array_filter(array_map('intval', (array)($_POST['checkers'] ?? []))))) : [];
+    $approvers = $hasApv ? array_values(array_unique(array_filter(array_map('intval', (array)($_POST['approvers'] ?? []))))) : [];
     if ($f['name'] === '') {
         $errors[] = 'กรุณาระบุชื่อตัวชี้วัด';
     }
@@ -67,7 +70,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $acts[] = ['id' => (int)($a['id'] ?? 0), 'title' => trim($a['title']), 'rule' => trim((string)($a['rule'] ?? '')),
                        'max' => $dec($a['max'] ?? ''), 'due' => DateTime::createFromFormat('!Y-m-d', $due) ? $due : null,
                        'users' => array_values(array_intersect(array_map('intval', array_filter(explode(',', (string)($a['users'] ?? '')))), $users)),
-                       'checkers' => array_values(array_intersect(array_map('intval', array_filter(explode(',', (string)($a['checkers'] ?? '')))), $checkers))];
+                       'checkers' => array_values(array_intersect(array_map('intval', array_filter(explode(',', (string)($a['checkers'] ?? '')))), $checkers)),
+                       'approvers' => array_values(array_intersect(array_map('intval', array_filter(explode(',', (string)($a['approvers'] ?? '')))), $approvers))];
         }
         if (trim((string)($l['issue'] ?? '')) === '' && !$acts) {
             continue;
@@ -102,6 +106,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $delAC = $pdo->prepare('DELETE FROM kpi_activity_checkers WHERE activity_id = ?');
                 $insAC = $pdo->prepare('INSERT INTO kpi_activity_checkers (activity_id, user_id) VALUES (?, ?)');
+            }
+            if ($hasApv) {
+                $pdo->prepare('DELETE FROM kpi_indicator_approvers WHERE indicator_id = ?')->execute([$id]);
+                $insP = $pdo->prepare('INSERT INTO kpi_indicator_approvers (indicator_id, user_id) VALUES (?, ?)');
+                foreach ($approvers as $u) {
+                    $insP->execute([$id, $u]);
+                }
+                $delAP = $pdo->prepare('DELETE FROM kpi_activity_approvers WHERE activity_id = ?');
+                $insAP = $pdo->prepare('INSERT INTO kpi_activity_approvers (activity_id, user_id) VALUES (?, ?)');
             }
             // ระดับ/กิจกรรมเดิมที่ไม่อยู่ในฟอร์มแล้ว → ลบ (พร้อมไฟล์หลักฐาน)
             $oldLevels = array_map('intval', $pdo->query('SELECT id FROM kpi_levels WHERE indicator_id = ' . $id)->fetchAll(PDO::FETCH_COLUMN));
@@ -149,6 +162,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $insAC->execute([$aid, $u]);
                         }
                     }
+                    if ($hasApv) {
+                        $delAP->execute([$aid]);
+                        foreach ($a['approvers'] as $u) {
+                            $insAP->execute([$aid, $u]);
+                        }
+                    }
                 }
             }
             $pdo->commit();
@@ -163,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // แสดงฟอร์มเดิมพร้อมข้อผิดพลาด
     $levels = array_map(fn($l) => ['id' => $l['id'], 'level_no' => $l['no'], 'issue' => $l['issue'], 'max_score' => $l['max'],
         'activities' => array_map(fn($a) => ['id' => $a['id'], 'title' => $a['title'], 'score_rule' => $a['rule'], 'max_score' => $a['max'],
-            'due_date' => $a['due'], 'own_users' => $a['users'], 'own_checkers' => $a['checkers']], $l['acts'])], $postLevels);
+            'due_date' => $a['due'], 'own_users' => $a['users'], 'own_checkers' => $a['checkers'], 'own_approvers' => $a['approvers']], $l['acts'])], $postLevels);
 }
 
 $staff = cal_users();
@@ -176,12 +195,13 @@ require __DIR__ . '/header.php';
 $num = fn($v) => $v === null || $v === '' ? '' : kpi_num($v);
 
 /** แถวกิจกรรม 1 แถว (ใช้ทั้งข้อมูลเดิมและแม่แบบ __L__/__A__) */
-$actRow = function (string $L, string $A, array $a) use ($num, $hasCheck): string {
+$actRow = function (string $L, string $A, array $a) use ($num, $hasCheck, $hasApv): string {
     $p = "lv[$L][act][$A]";
     return '<div class="kpi-act" data-a="' . h($A) . '">'
         . '<input type="hidden" name="' . $p . '[id]" value="' . (int)($a['id'] ?? 0) . '">'
         . '<input type="hidden" name="' . $p . '[users]" class="act-users" value="' . h(implode(',', $a['own_users'] ?? [])) . '">'
         . ($hasCheck ? '<input type="hidden" name="' . $p . '[checkers]" class="act-checkers" value="' . h(implode(',', $a['own_checkers'] ?? [])) . '">' : '')
+        . ($hasApv ? '<input type="hidden" name="' . $p . '[approvers]" class="act-approvers" value="' . h(implode(',', $a['own_approvers'] ?? [])) . '">' : '')
         . '<div class="row g-2">'
         . '<div class="col-lg-5"><label class="form-label small mb-0">กิจกรรม / หลักฐาน-เอกสารประกอบ <span class="text-danger">*</span></label>'
         . '<textarea name="' . $p . '[title]" class="form-control form-control-sm" rows="2" placeholder="เช่น ส่งรายงานความก้าวหน้าเดือน พ.ค. 69">' . h($a['title'] ?? '') . '</textarea></div>'
@@ -194,6 +214,8 @@ $actRow = function (string $L, string $A, array $a) use ($num, $hasCheck): strin
         . '<button type="button" class="btn btn-sm btn-link text-danger ms-auto" data-del-act><i class="bi bi-trash"></i> ลบกิจกรรม</button></div>'
         . ($hasCheck ? '<div class="col-12 d-flex align-items-center gap-2 flex-wrap"><span class="small text-muted"><i class="bi bi-search"></i> ผู้ตรวจงาน:</span>'
             . '<span class="act-chips d-flex flex-wrap gap-1" data-kind="checkers"></span></div>' : '')
+        . ($hasApv ? '<div class="col-12 d-flex align-items-center gap-2 flex-wrap"><span class="small text-muted"><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล:</span>'
+            . '<span class="act-chips d-flex flex-wrap gap-1" data-kind="approvers"></span></div>' : '')
         . '</div></div>';
 };
 $levelBox = function (string $L, array $l, string $acts) use ($num): string {
@@ -282,7 +304,16 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
         <div class="card-header"><strong><i class="bi bi-search"></i> ผู้ตรวจงาน</strong> <span class="small text-muted">(ไม่บังคับ)</span></div>
         <div class="card-body">
           <?= kpi_user_picker('checkers', $checkers, 'kpiCheckers') ?>
-          <div class="form-text">ขั้นตอน: ผู้ปฏิบัติส่งงาน → <b>ผู้ตรวจงาน</b>ตรวจ (ผ่าน / ส่งกลับแก้ไข) → ผู้ควบคุมตัวชี้วัดอนุมัติ · ไม่เลือกผู้ตรวจงาน = ผู้ควบคุมอนุมัติต่อจากผู้ปฏิบัติ · มอบรายกิจกรรมได้ด้านล่าง (ไม่เลือก = ทุกคน)</div>
+          <div class="form-text">ขั้นตอน: ผู้ปฏิบัติบันทึกครบถ้วน → <b>ผู้ตรวจงาน</b>ตรวจสอบข้อมูล (ผ่าน / ส่งกลับแก้ไข) → ผู้อนุมัติข้อมูลอนุมัติ · ไม่เลือกผู้ตรวจงาน = ข้ามขั้นตรวจ · มอบรายกิจกรรมได้ด้านล่าง (ไม่เลือก = ทุกคน)</div>
+        </div>
+      </div>
+      <?php endif; ?>
+      <?php if ($hasApv): ?>
+      <div class="card">
+        <div class="card-header"><strong><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล</strong></div>
+        <div class="card-body">
+          <?= kpi_user_picker('approvers', $approvers, 'kpiApprovers') ?>
+          <div class="form-text">บันทึก "อนุมัติข้อมูลแล้ว" พร้อมวันที่อนุมัติ หลังผู้ตรวจงานตรวจสอบผ่าน · ผู้ควบคุมตัวชี้วัดและสถิติจังหวัด (หรือผู้รักษาราชการแทน) ดูภาพรวมและได้รับแจ้งทุกขั้น · ไม่เลือก = ผู้ควบคุมตัวชี้วัดอนุมัติ (แบบเดิม) · มอบรายกิจกรรมได้ด้านล่าง (ไม่เลือก = ทุกคน)</div>
         </div>
       </div>
       <?php endif; ?>
@@ -321,8 +352,9 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
   const levels = document.getElementById('levels');
   const picker = document.getElementById('kpiUsers');
   const pickerC = document.getElementById('kpiCheckers');
-  const people = { users: [], checkers: [] };   // ผู้ปฏิบัติ / ผู้ตรวจงานที่เลือกในตัวชี้วัด [{id, name}]
-  const ready = { users: false, checkers: false }; // ช่องเลือกส่งรายชื่อมาแล้ว (ก่อนหน้านั้นห้ามกรองค่าที่เลือกไว้ทิ้ง)
+  const pickerA = document.getElementById('kpiApprovers');
+  const people = { users: [], checkers: [], approvers: [] };   // ผู้ปฏิบัติ / ผู้ตรวจงาน / ผู้อนุมัติข้อมูลที่เลือกในตัวชี้วัด [{id, name}]
+  const ready = { users: false, checkers: false, approvers: false }; // ช่องเลือกส่งรายชื่อมาแล้ว (ก่อนหน้านั้นห้ามกรองค่าที่เลือกไว้ทิ้ง)
   let seq = 0;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const first = n => n.replace(/^(นางสาว|นาง|นาย|ว่าที่ร้อยตรี|ดร\.)\s*/, '').split(/\s+/)[0];
@@ -336,9 +368,9 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
     hidden.value = sel.join(',');
     box.innerHTML = list.length ? list.map(p => `<button type="button" class="btn btn-sm kpi-chip${sel.includes(p.id) ? ' on' : ''}" data-uid="${esc(p.id)}" title="${esc(p.name)}">${esc(first(p.name))}</button>`).join('')
       + `<span class="small text-muted ms-1">${sel.length ? 'เลือก ' + sel.length + ' คน' : '(ทุกคน)'}</span>`
-      : `<span class="small text-muted">${kind === 'users' ? 'เลือกผู้ปฏิบัติของตัวชี้วัดก่อน' : 'ไม่มีขั้นตรวจงาน (เลือกผู้ตรวจงานของตัวชี้วัดก่อน)'}</span>`;
+      : `<span class="small text-muted">${{users: 'เลือกผู้ปฏิบัติของตัวชี้วัดก่อน', checkers: 'ไม่มีขั้นตรวจงาน (เลือกผู้ตรวจงานของตัวชี้วัดก่อน)', approvers: 'ผู้ควบคุมตัวชี้วัดอนุมัติ (เลือกผู้อนุมัติข้อมูลของตัวชี้วัดก่อน)'}[kind]}</span>`;
   };
-  const chips = act => { chipsOf(act, 'users'); chipsOf(act, 'checkers'); };
+  const chips = act => { chipsOf(act, 'users'); chipsOf(act, 'checkers'); chipsOf(act, 'approvers'); };
   levels.addEventListener('click', e => {
     const chip = e.target.closest('.kpi-chip');
     if (chip) {
@@ -388,6 +420,7 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
   });
   picker.addEventListener('pickchange', e => { people.users = e.detail; ready.users = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'users')); });
   pickerC?.addEventListener('pickchange', e => { people.checkers = e.detail; ready.checkers = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'checkers')); });
+  pickerA?.addEventListener('pickchange', e => { people.approvers = e.detail; ready.approvers = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'approvers')); });
   if (!levels.children.length) document.getElementById('addLevel').click();
   sum();
 })();

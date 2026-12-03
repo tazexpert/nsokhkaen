@@ -24,6 +24,13 @@
 .kpi-subform { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: .75rem; }
 .kpi-subform.review { background: #f0fdf4; border-color: #bbf7d0; }
 .kpi-subform.check { background: #f0f9ff; border-color: #bae6fd; }
+.kpi-subform.approve { background: #ecfdf5; border-color: #6ee7b7; }
+/* ขั้นตอน ผู้ปฏิบัติ → ผู้ตรวจงาน → ผู้อนุมัติข้อมูล (วันที่บันทึกของแต่ละขั้น) */
+.kpi-steps { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: .5rem .75rem; background: #f8fafc; border-radius: 10px; }
+.kpi-step { display: flex; align-items: flex-start; gap: .5rem; flex: 1 1 14rem; }
+.kpi-step-no { flex: 0 0 auto; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: .8rem; font-weight: 600; background: #e2e8f0; color: #64748b; }
+.kpi-step.ok .kpi-step-no { background: #16a34a; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .kpi-act-view.kpi-flash { animation: none; } }
 @media print {
   .kpi-bar .bar-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
