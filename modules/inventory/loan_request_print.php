@@ -40,6 +40,8 @@ $returned = $loan['status'] === 'returned' ? $loan['returned_at'] : null;
 $purpose = trim((string)$loan['purpose']);
 $purpose = $purpose === '' ? 'เพื่อใช้ปฏิบัติงานของทางราชการ' : (preg_match('/^เพื่อ/u', $purpose) ? $purpose : 'เพื่อ' . $purpose);
 $rows = max(7, count($items));
+// วันที่ใต้ลายเซ็น (ผู้ยืม/ผู้ให้ยืม/ผู้อนุมัติ) = วันที่สร้างแบบฟอร์ม ไม่ใช่วันเริ่มยืม (วันเริ่มยืมอาจตรงวันหยุด)
+$signDate = $dateLine($loan['created_at']);
 // ช่องลงชื่อ: ชื่อ + ตำแหน่ง (หลายบรรทัด) + วันที่
 $sign = function (string $role, string $name, string $position, string $date, string $cls = '') use ($t): string {
     $pos = array_values(array_filter(array_map('trim', preg_split('/\R/u', $position)), 'strlen'));
@@ -159,10 +161,10 @@ p{margin:0}
     หรือชดใช้เป็นพัสดุประเภท ชนิด ขนาด ลักษณะ และคุณภาพอย่างเดียวกัน หรือชดใช้เป็นเงินตามราคาที่เป็นอยู่ในขณะยืมตามหลักเกณฑ์ที่กระทรวงการคลังกำหนด</u></p>
   <div class="ln" style="padding-left:15mm;margin-top:3mm"><span>ทั้งนี้ ข้าพเจ้าจะส่งคืนพัสดุ ภายในวันที่</span><span class="fill c"><?= $dd ?></span>
     <span>เดือน</span><span class="fill c m"><?= $dm ?></span><span>พ.ศ.</span><span class="fill c"><?= $dy ?></span></div>
-  <div class="sign-right"><?= $sign('ผู้ยืม', $loan['borrower_name'], (string)$loan['borrower_position'], $dateLine($loan['start_date'])) ?></div>
+  <div class="sign-right"><?= $sign('ผู้ยืม', $loan['borrower_name'], (string)$loan['borrower_position'], $signDate) ?></div>
   <div class="sign-two">
-    <?= $sign('ผู้ให้ยืม', $cfg['loan_lender_name'], $cfg['loan_lender_position'], $dateLine($loan['start_date'])) ?>
-    <?= $sign('ผู้อนุมัติ', $cfg['loan_approver_name'], $cfg['loan_approver_position'], $dateLine($loan['start_date']), 'wide') ?>
+    <?= $sign('ผู้ให้ยืม', $cfg['loan_lender_name'], $cfg['loan_lender_position'], $signDate) ?>
+    <?= $sign('ผู้อนุมัติ', $cfg['loan_approver_name'], $cfg['loan_approver_position'], $signDate, 'wide') ?>
   </div>
 </div>
 
