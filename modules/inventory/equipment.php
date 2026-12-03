@@ -146,19 +146,9 @@ require __DIR__ . '/header.php';
 </div>
 <?php $mcColors = ['#2563eb', '#ea580c', '#059669', '#7c3aed', '#db2777', '#0891b2', '#ca8a04', '#4f46e5', '#dc2626', '#0d9488'];   // สีการ์ดรายรุ่น (วนต่อเนื่องทุกหมวด)
 $mcI = 0;
-foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? ''));
-  // การ์ดประเภทครุภัณฑ์ (สีเดียวกับการ์ดสรุปการยืมด้านบน) ครอบการ์ดรายรุ่น
-  $ti = array_key_first(array_filter($models, fn($x) => $x['level'] === 'type' && $x['type_id'] === $secTid));
-  $tgrp = $models[$ti]; [$stc, $stg] = $tileColors[$ti % 6]; ?>
-<div class="tm-sec-card mb-4" style="--tc:<?= $stc ?>;--tg:<?= $stg ?>">
-  <<?= $isAdmin ? 'a href="equipment_group?g=' . $ti . '"' : 'div' ?> class="tm-sec-head">
-    <span class="t-ico"><?php if ($tgrp['image']): ?><img src="<?= h(upload_url($tgrp['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($tgrp['icon']) ?>"></i><?php endif; ?></span>
-    <span class="min-w-0"><span class="d-block fw-bold"><?= h($secName) ?>แยกตามรุ่น</span>
-      <span class="d-block small opacity-75"><?= h($tgrp['label']) ?> · <?= count($secModels) ?> รุ่นที่มี<?= $tgrp['hold'] ? 'ผู้ถือครอง' : 'ผู้ยืม' ?></span></span>
-    <span class="ms-auto text-end text-nowrap"><span class="d-block fs-4 fw-bold lh-1"><?= number_format($tgrp['borrowed']) ?><span class="fs-6 fw-normal opacity-75">/<?= number_format($tgrp['total']) ?></span></span>
-      <span class="small opacity-75"><?= $tgrp['verb'] ?></span></span>
-  </<?= $isAdmin ? 'a' : 'div' ?>>
-<div class="row g-3 tm-sec-body" data-reveal>
+foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
+<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?> text-primary"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
+<div class="row g-3 mb-4" data-reveal>
   <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
     <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>" style="--mc:<?= $mcColors[$mcI++ % count($mcColors)] ?>">
@@ -176,17 +166,8 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
   </div>
   <?php endforeach; ?>
 </div>
-</div>
 <?php endforeach; ?>
 <style>
-.tm-sec-card{border-radius:18px;background:color-mix(in srgb,var(--tc) 6%,var(--bs-body-bg,#fff));border:1px solid color-mix(in srgb,var(--tc) 25%,#fff);
-  box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 14%,transparent);overflow:hidden}
-.tm-sec-head{display:flex;align-items:center;gap:.75rem;padding:.8rem 1.1rem;background:var(--tg);color:#fff;text-decoration:none}
-a.tm-sec-head:hover,a.tm-sec-head:focus-visible{color:#fff;filter:brightness(1.05)}
-.tm-sec-head .t-ico{flex:none;width:46px;height:46px;border-radius:12px;background:#fff;display:grid;place-items:center;color:var(--tc);font-size:1.4rem;overflow:hidden}
-.tm-sec-head .t-ico img{width:100%;height:100%;object-fit:contain;padding:4px}
-.tm-sec-body{padding:1rem;margin:0}
-@media print{.tm-sec-card{box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .tm-card{--mc:#2563eb;height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem .7rem .9rem;border-radius:14px;
   background:linear-gradient(135deg,color-mix(in srgb,var(--mc) 14%,#fff),color-mix(in srgb,var(--mc) 5%,#fff));
   border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);border-left:6px solid var(--mc);
