@@ -4,6 +4,8 @@
  *   ตัวชี้วัด (ปีงบประมาณ/รอบ) → ระดับ (ประเด็นการประเมิน · คะแนนเต็ม) → กิจกรรม/หลักฐาน (ผู้ปฏิบัติ · วันที่ต้องส่ง · คะแนนที่ได้)
  *   สิทธิ์: ผู้ปฏิบัติ = บันทึกความก้าวหน้าในกิจกรรมที่ได้รับมอบ · ผู้ควบคุมตัวชี้วัด = จัดการตัวชี้วัดของตน (ผู้ควบคุม/ผู้สร้าง)
  *   · ผู้ดูแลระบบ = ทุกตัวชี้วัด
+ *   ขั้นตอนงาน: ผู้ปฏิบัติส่งงาน → ผู้ตรวจงานตรวจ (ผ่าน / ส่งกลับแก้ไข) → ผู้ควบคุมตัวชี้วัดอนุมัติ
+ *   · กิจกรรมที่ไม่มีผู้ตรวจงาน = ผู้ปฏิบัติส่ง → ผู้ควบคุมอนุมัติ (แบบเดิม)
  */
 require_once APP_ROOT . '/modules/calendar/lib.php';   // รายชื่อบุคลากร/กลุ่มงานสำหรับช่องเลือกผู้ปฏิบัติ (แบบเดียวกับปฏิทิน)
 
@@ -13,7 +15,12 @@ const KPI_WARN_DAYS = 15;            // แจ้งเตือนก่อน�
 const KPI_STATUS = [
     'pending'   => ['ยังไม่ส่ง', 'secondary'],
     'submitted' => ['ส่งแล้ว รอตรวจ', 'warning'],
-    'done'      => ['ตรวจแล้ว', 'success'],
+    'done'      => ['อนุมัติแล้ว', 'success'],
+];
+const KPI_CHECK_RESULT = [         // ผลการตรวจงาน (kpi_checks.result)
+    'note'   => ['บันทึกการตรวจ', 'secondary'],
+    'pass'   => ['ตรวจผ่าน — ส่งอนุมัติ', 'info'],
+    'return' => ['ส่งกลับให้แก้ไข', 'danger'],
 ];
 
 function kpi_can(string $role): bool
@@ -75,6 +82,33 @@ function kpi_has_office(): bool
     return $has;
 }
 
+/** มีตารางผู้ตรวจงาน (migration 20261218) แล้วหรือยัง — ยังไม่มี = ไม่มีขั้นตรวจงาน (ทำงานแบบเดิม) */
+function kpi_has_checkers(): bool
+{
+    static $has = null;
+    if ($has === null) {
+        try {
+            $has = (bool)db()->query("SHOW TABLES LIKE 'kpi_checks'")->fetch();
+        } catch (PDOException $e) {
+            $has = false;
+        }
+    }
+    return $has;
+}
+
+/** ผู้ตรวจงานของตัวชี้วัด [indicator_id => [user_id, ...]] */
+function kpi_indicator_checkers(array $ids): array
+{
+    $out = [];
+    $ids = array_filter(array_map('intval', $ids));
+    if ($ids && kpi_has_checkers()) {
+        foreach (db()->query('SELECT indicator_id, user_id FROM kpi_indicator_checkers WHERE indicator_id IN (' . implode(',', $ids) . ')') as $r) {
+            $out[(int)$r['indicator_id']][] = (int)$r['user_id'];
+        }
+    }
+    return $out;
+}
+
 /**
  * ผู้อำนวยการกลุ่ม (ตัวเลือกแรกของผู้ควบคุมตัวชี้วัด) — แยกรายกลุ่มงาน [gid => ['user_id', 'name', 'label' => 'ผอ.กว', 'group']]
  * เรียงตามลำดับกลุ่มงาน (cal_work_groups) · คนเดียวเป็น ผอ. หลายกลุ่ม (ควบ/รักษาการ) = แสดงแยกแต่ละกลุ่ม
@@ -133,12 +167,14 @@ function kpi_indicator_users(array $ids): array
 }
 
 /**
- * โครงสร้างเกณฑ์การให้คะแนนของตัวชี้วัด: [level, ...] แต่ละระดับมี 'activities' => [activity + 'users' (ผู้ปฏิบัติจริง) + 'own_users' (ที่ระบุ)]
- * กิจกรรมที่ไม่ระบุผู้ปฏิบัติ = ผู้ปฏิบัติของตัวชี้วัดทุกคน
+ * โครงสร้างเกณฑ์การให้คะแนนของตัวชี้วัด: [level, ...] แต่ละระดับมี 'activities' => [activity + 'users' (ผู้ปฏิบัติจริง) + 'own_users' (ที่ระบุ)
+ *   + 'checkers' / 'own_checkers' (ผู้ตรวจงาน) + 'last_check' (ผลการตรวจล่าสุด) + 'checked' (ตรวจผ่าน รออนุมัติ) + 'returned' (ส่งกลับแก้ไข)]
+ * กิจกรรมที่ไม่ระบุผู้ปฏิบัติ/ผู้ตรวจงาน = ของตัวชี้วัดทุกคน
  */
-function kpi_structure(int $indicatorId, ?array $indUsers = null): array
+function kpi_structure(int $indicatorId, ?array $indUsers = null, ?array $indCheckers = null): array
 {
     $indUsers ??= kpi_indicator_users([$indicatorId])[$indicatorId] ?? [];
+    $indCheckers ??= kpi_indicator_checkers([$indicatorId])[$indicatorId] ?? [];
     $st = db()->prepare('SELECT * FROM kpi_levels WHERE indicator_id = ? ORDER BY level_no, id');
     $st->execute([$indicatorId]);
     $levels = [];
@@ -149,15 +185,32 @@ function kpi_structure(int $indicatorId, ?array $indUsers = null): array
     $st = db()->prepare('SELECT * FROM kpi_activities WHERE indicator_id = ? ORDER BY sort_order, id');
     $st->execute([$indicatorId]);
     $acts = $st->fetchAll();
-    $au = [];
+    $au = $ac = $last = [];
     if ($acts) {
-        foreach (db()->query('SELECT activity_id, user_id FROM kpi_activity_users WHERE activity_id IN (' . implode(',', array_map('intval', array_column($acts, 'id'))) . ')') as $r) {
+        $in = implode(',', array_map('intval', array_column($acts, 'id')));
+        foreach (db()->query('SELECT activity_id, user_id FROM kpi_activity_users WHERE activity_id IN (' . $in . ')') as $r) {
             $au[(int)$r['activity_id']][] = (int)$r['user_id'];
+        }
+        if (kpi_has_checkers()) {
+            foreach (db()->query('SELECT activity_id, user_id FROM kpi_activity_checkers WHERE activity_id IN (' . $in . ')') as $r) {
+                $ac[(int)$r['activity_id']][] = (int)$r['user_id'];
+            }
+            // ผลการตรวจล่าสุดที่สรุปผล (ผ่าน/ส่งกลับ) ของแต่ละกิจกรรม
+            foreach (db()->query("SELECT c.* FROM kpi_checks c JOIN (SELECT activity_id, MAX(id) AS id FROM kpi_checks
+                                  WHERE activity_id IN ($in) AND result <> 'note' GROUP BY activity_id) m ON m.id = c.id") as $r) {
+                $last[(int)$r['activity_id']] = $r;
+            }
         }
     }
     foreach ($acts as $a) {
         $a['own_users'] = $au[(int)$a['id']] ?? [];
         $a['users'] = $a['own_users'] ?: $indUsers;
+        $a['own_checkers'] = $ac[(int)$a['id']] ?? [];
+        $a['checkers'] = $a['own_checkers'] ?: $indCheckers;
+        $a['last_check'] = $lc = $last[(int)$a['id']] ?? null;
+        // ตรวจผ่านหลังการส่งงานครั้งล่าสุด = รออนุมัติ · ส่งกลับแล้วยังไม่ส่งใหม่ = ส่งกลับแก้ไข
+        $a['checked'] = $a['status'] === 'submitted' && $lc && $lc['result'] === 'pass' && $lc['created_at'] >= (string)$a['submitted_at'];
+        $a['returned'] = $a['status'] === 'pending' && $lc && $lc['result'] === 'return';
         if (isset($levels[(int)$a['level_id']])) {
             $levels[(int)$a['level_id']]['activities'][] = $a;
         }
@@ -204,6 +257,13 @@ function kpi_activity_stats(array $levels): array
     return $s;
 }
 
+/** รายงานผลการตรวจงานในกิจกรรมนี้ได้ — กิจกรรมที่มีผู้ตรวจงาน: ผู้ตรวจงานของกิจกรรม หรือผู้ดูแลระบบ */
+function kpi_can_check(array $activity): bool
+{
+    $me = (int)(current_user()['id'] ?? 0);
+    return kpi_has_checkers() && !empty($activity['checkers']) && (kpi_can('admin') || ($me && in_array($me, $activity['checkers'], true)));
+}
+
 /** บันทึกความก้าวหน้า/ส่งหลักฐานในกิจกรรมนี้ได้ — ผู้ปฏิบัติของกิจกรรม หรือผู้จัดการตัวชี้วัด */
 function kpi_can_report(array $ind, array $activity): bool
 {
@@ -237,6 +297,12 @@ function kpi_user_names(): array
 function kpi_status_badge(array $a): string
 {
     [$label, $color] = KPI_STATUS[$a['status']] ?? KPI_STATUS['pending'];
+    if (!empty($a['returned'])) {
+        return '<span class="badge text-bg-danger">ส่งกลับแก้ไข</span>';
+    }
+    if ($a['status'] === 'submitted' && !empty($a['checkers'])) {
+        return !empty($a['checked']) ? '<span class="badge text-bg-info">ตรวจผ่าน รออนุมัติ</span>' : '<span class="badge text-bg-warning">ส่งแล้ว รอตรวจงาน</span>';
+    }
     if ($a['status'] === 'pending' && $a['due_date']) {
         $days = (int)floor((strtotime($a['due_date']) - strtotime(date('Y-m-d'))) / 86400);
         if ($days < 0) {
@@ -249,7 +315,7 @@ function kpi_status_badge(array $a): string
     return '<span class="badge text-bg-' . $color . '">' . $label . '</span>';
 }
 
-/** บันทึกความก้าวหน้าของกิจกรรม [activity_id => [progress + 'files']] (ใหม่ก่อน) */
+/** บันทึกความก้าวหน้าของกิจกรรม [activity_id => [progress + 'files' + 'check_result']] (ใหม่ก่อน) */
 function kpi_progress_of(array $activityIds): array
 {
     $out = [];
@@ -257,7 +323,9 @@ function kpi_progress_of(array $activityIds): array
     if (!$ids) {
         return $out;
     }
-    $rows = db()->query('SELECT p.*, u.full_name FROM kpi_progress p LEFT JOIN core_users u ON u.id = p.user_id
+    // check_result = ผลการตรวจงาน (บันทึกของผู้ตรวจงาน) · NULL = บันทึกของผู้ปฏิบัติ
+    $chk = kpi_has_checkers() ? '(SELECT c.result FROM kpi_checks c WHERE c.progress_id = p.id ORDER BY c.id DESC LIMIT 1)' : 'NULL';
+    $rows = db()->query('SELECT p.*, u.full_name, ' . $chk . ' AS check_result FROM kpi_progress p LEFT JOIN core_users u ON u.id = p.user_id
                          WHERE p.activity_id IN (' . implode(',', $ids) . ') ORDER BY p.id DESC')->fetchAll();
     $files = [];
     if ($rows) {
