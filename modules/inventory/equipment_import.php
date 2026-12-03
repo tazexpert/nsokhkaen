@@ -2,6 +2,8 @@
 /**
  * นำเข้า/ส่งออกครุภัณฑ์ด้วยไฟล์ CSV ตามรูปแบบ "รายงานครุภัณฑ์คอมพิวเตอร์ และอุปกรณ์อิเล็กทรอนิกส์"
  *   หัวตาราง: ที่, เลขครุภัณฑ์, ประเภทครุภัณฑ์, ยี่ห้อ, รุ่น (Model), ปีงบ, อายุ, หมายเหตุ
+ *   (ไม่บังคับ) หมายเลขเครื่อง, สภาพการใช้งาน, ผู้ยืม/ผู้ถือครอง — ชื่อ-นามสกุล หรือชื่อผู้ใช้ → ผู้ถือครอง (assigned_user_id)
+ *     ค่าที่ลงท้าย "(ยืม)" (จากไฟล์ส่งออก) = ผู้ยืมตามรายการยืม ไม่นำเข้าเป็นผู้ถือครอง
  *   (มีแถวหัวเรื่อง/หัวกลุ่ม เช่น "Notebook (จำนวน 9 เครื่อง)" แทรกได้ ระบบจะข้ามให้)
  * ขั้นตอน: อัปโหลด → ตรวจสอบตัวอย่าง + เลือกสภาพตามหมายเหตุ → ยืนยันนำเข้า
  */
@@ -64,6 +66,7 @@ function parse_equipment_csv(string $path): array
         'asset_no' => ['เลขครุภัณฑ์', 'หมายเลขครุภัณฑ์', 'หมายเลขพัสดุ'], 'type' => ['ประเภทครุภัณฑ์', 'ประเภท'],
         'brand' => ['ยี่ห้อ'], 'model' => ['รุ่น'], 'fiscal_year' => ['ปีงบ'], 'note' => ['หมายเหตุ'],
         'serial' => ['หมายเลขเครื่อง', 'serial'], 'status' => ['สภาพ', 'สถานะ'],
+        'holder' => ['ผู้ยืม', 'ผู้ถือครอง', 'ผู้ใช้งาน', 'ผู้รับผิดชอบ'],
     ];
     $line = 0;
     while (($row = fgetcsv($fh, 0, ',', '"', '')) !== false) {
@@ -91,11 +94,17 @@ function parse_equipment_csv(string $path): array
             continue;                                         // แถวหัวกลุ่ม / แถวว่าง
         }
         $fy = preg_replace('/\D/', '', $get('fiscal_year'));
+        // ผู้ถือครอง: "ชื่อ (ยืม)" = ผู้ยืม (ไม่นำเข้า) · หลายชื่อ/ข้อความอื่น → หาไม่พบ (คงเดิม)
+        $holder = $get('holder');
+        $holderLoan = (bool)preg_match('/\(ยืม\)\s*$/u', $holder);
+        [$hu, $herr] = ($holder !== '' && !$holderLoan) ? inv_find_user($holder, 'ผู้ถือครอง') : [null, null];
         $items[] = [
             'line' => $line, 'asset_no' => $get('asset_no'), 'type' => $get('type'), 'brand' => $get('brand'),
             'model' => rtrim($get('model'), '"'), 'serial' => $get('serial'),
             'fiscal_year' => ($fy !== '' && $fy >= 2400 && $fy <= 2700) ? (int)$fy : null,
             'note' => $get('note'), 'status_text' => $get('status'),
+            'has_holder' => isset($map['holder']), 'holder' => $holder, 'holder_loan' => $holderLoan,
+            'holder_id' => $hu ? (int)$hu['id'] : null, 'holder_name' => $hu['full_name'] ?? '', 'holder_err' => $herr,
         ];
     }
     fclose($fh);
@@ -131,8 +140,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         try {
             $find = $pdo->prepare('SELECT id FROM inv_equipment WHERE asset_no = ?');
-            $ins = $pdo->prepare('INSERT INTO inv_equipment (asset_no, type_id, brand, model, serial_number, fiscal_year, status, note, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $ins = $pdo->prepare('INSERT INTO inv_equipment (asset_no, type_id, brand, model, serial_number, fiscal_year, status, note, created_by, assigned_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $updHolder = $pdo->prepare('UPDATE inv_equipment SET assigned_user_id = ? WHERE id = ?');
             $upd = $pdo->prepare('UPDATE inv_equipment SET type_id = ?, brand = ?, model = ?, serial_number = COALESCE(?, serial_number),
                 fiscal_year = ?, status = ?, note = ? WHERE id = ?');
             $cntNoNum = $pdo->prepare('SELECT COUNT(*) FROM inv_equipment WHERE asset_no IS NULL AND type_id <=> ? AND brand <=> ? AND model <=> ? AND fiscal_year <=> ?');
@@ -142,6 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $typeId = equipment_type_id($pdo, $it['type']);
                 $status = $noteMap[md5($it['note'])] ?? guess_status($it['note']);
                 $status = isset(EQ_STATUS[$status]) ? $status : 'normal';
+                // ผู้ถือครอง: พบชื่อ → กำหนด · ช่องว่าง → ไม่มีผู้ถือครอง · "(ยืม)"/หาไม่พบ/ไม่มีคอลัมน์ → คงเดิม
+                $holderSet = !empty($it['has_holder']) && !$it['holder_loan'] && ($it['holder'] === '' || $it['holder_id']);
                 $vals = [$typeId, $it['brand'] ?: null, $it['model'] ?: null, $it['serial'] ?: null, $it['fiscal_year'], $status, $it['note'] ?: null];
                 if ($it['asset_no'] !== '') {
                     if (isset($seen[$it['asset_no']])) {         // เลขซ้ำในไฟล์เดียวกัน
@@ -153,6 +165,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($eid = $find->fetchColumn()) {
                         if ($updateExisting) {
                             $upd->execute([...$vals, $eid]);
+                            if ($holderSet) {
+                                $updHolder->execute([$it['holder_id'], $eid]);
+                            }
                             $stats['update']++;
                         } else {
                             $stats['skip']++;
@@ -172,7 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         continue;
                     }
                 }
-                $ins->execute([$it['asset_no'] ?: null, ...$vals, $me['id']]);
+                $ins->execute([$it['asset_no'] ?: null, ...$vals, $me['id'], $holderSet ? $it['holder_id'] : null]);
                 $stats['insert']++;
             }
             $pdo->commit();
@@ -196,6 +211,8 @@ if ($step === 'preview') {
     $byType = [];
     $dupCount = 0;
     $noNumber = 0;
+    $hasHolder = (bool)array_filter($items, fn($it) => !empty($it['has_holder']));
+    $holderErr = count(array_filter($items, fn($it) => !empty($it['holder_err'])));
     foreach ($items as $it) {
         $notes[$it['note']] = ($notes[$it['note']] ?? 0) + 1;
         $byType[$it['type'] ?: '(ไม่ระบุ)'] = ($byType[$it['type'] ?: '(ไม่ระบุ)'] ?? 0) + 1;
@@ -235,6 +252,8 @@ require __DIR__ . '/header.php';
         <li>แถวหัวเรื่องและหัวกลุ่ม (เช่น "Notebook (จำนวน 9 เครื่อง)") ข้ามให้อัตโนมัติ มีหัวตารางหลายชุดในไฟล์เดียวได้</li>
         <li>เลขครุภัณฑ์เว้นว่างได้ (รับเข้าใหม่) · อายุคำนวณจากปีงบให้อัตโนมัติ</li>
         <li>เพิ่มคอลัมน์ "หมายเลขเครื่อง" ได้ (ไม่บังคับ)</li>
+        <li>คอลัมน์ "ผู้ยืม/ผู้ถือครอง" (ไม่บังคับ): ชื่อ-นามสกุล (ใส่หรือไม่ใส่คำนำหน้าก็ได้) หรือชื่อผู้ใช้ → บันทึกเป็นผู้ถือครอง
+          · ชื่อที่ลงท้าย "(ยืม)" จากไฟล์ส่งออก = ผู้ยืมตามรายการยืม ระบบไม่นำเข้า (บันทึกการยืมที่เมนูยืม-คืน/นำเข้าการยืม)</li>
         <li>สภาพการใช้งาน (ใช้งานตามปกติ/เสียรอซ่อม/รอจำหน่าย) เลือกตามข้อความหมายเหตุได้ในขั้นถัดไป</li>
       </ul>
     </div></div>
@@ -253,6 +272,8 @@ require __DIR__ . '/header.php';
           <ul class="small mb-2"><?php foreach ($byType as $t => $n): ?><li><?= h($t) ?>: <?= $n ?></li><?php endforeach; ?></ul>
           <div class="form-check"><input class="form-check-input" type="checkbox" name="update_existing" value="1" id="updEx" <?= $dupCount ? 'checked' : '' ?>>
             <label class="form-check-label" for="updEx">เลขครุภัณฑ์ที่มีในระบบแล้ว (<?= $dupCount ?> รายการ) → ปรับปรุงข้อมูลตามไฟล์ <span class="text-muted">(ไม่เลือก = ข้าม)</span></label></div>
+          <?php if ($hasHolder && $holderErr): ?><div class="alert alert-warning small py-2 mb-2"><i class="bi bi-exclamation-triangle"></i>
+            ไม่พบผู้ถือครองในรายชื่อผู้ใช้ <?= $holderErr ?> รายการ — นำเข้าโดยไม่เปลี่ยนผู้ถือครอง (แก้ชื่อในไฟล์หรือใช้ชื่อผู้ใช้)</div><?php endif; ?>
           <div class="form-check"><input class="form-check-input" type="checkbox" name="skip_same_nonumber" value="1" id="skipNo" checked>
             <label class="form-check-label" for="skipNo">รายการไม่มีเลขครุภัณฑ์ (<?= $noNumber ?> รายการ): ไม่เพิ่มซ้ำถ้ามีรุ่นเดียวกันที่ไม่มีเลขอยู่แล้ว <span class="text-muted">(กันข้อมูลซ้ำเมื่อนำเข้าไฟล์เดิมอีกครั้ง)</span></label></div>
         </div>
@@ -282,7 +303,7 @@ require __DIR__ . '/header.php';
     <div class="card-header"><strong>ตัวอย่างข้อมูล</strong></div>
     <div class="table-responsive" style="max-height:480px">
       <table class="table table-sm table-hover align-middle mb-0">
-        <thead class="sticky-top"><tr><th>แถว</th><th>เลขครุภัณฑ์</th><th>ประเภท</th><th>ยี่ห้อ</th><th>รุ่น</th><th>ปีงบ</th><th>หมายเหตุ</th><th></th></tr></thead>
+        <thead class="sticky-top"><tr><th>แถว</th><th>เลขครุภัณฑ์</th><th>ประเภท</th><th>ยี่ห้อ</th><th>รุ่น</th><th>ปีงบ</th><th>หมายเหตุ</th><?php if ($hasHolder): ?><th>ผู้ยืม/ผู้ถือครอง</th><?php endif; ?><th></th></tr></thead>
         <tbody>
         <?php foreach ($items as $it): ?>
           <tr>
@@ -290,6 +311,10 @@ require __DIR__ . '/header.php';
             <td class="font-monospace small"><?= $it['asset_no'] !== '' ? h($it['asset_no']) : '<span class="text-muted fst-italic">(ไม่มีเลข)</span>' ?></td>
             <td class="small"><?= h($it['type']) ?></td><td><?= h($it['brand']) ?></td><td><?= h($it['model']) ?></td>
             <td><?= h($it['fiscal_year']) ?></td><td class="small"><?= h($it['note']) ?></td>
+            <?php if ($hasHolder): ?><td class="small"><?php if ($it['holder_loan']): ?><span class="text-muted"><?= h($it['holder']) ?></span> <span class="badge text-bg-light border" title="ผู้ยืมตามรายการยืม — ไม่นำเข้าเป็นผู้ถือครอง">ไม่นำเข้า</span>
+              <?php elseif (!empty($it['holder_err'])): ?><span class="text-danger"><i class="bi bi-exclamation-circle"></i> <?= h($it['holder']) ?></span> <span class="badge text-bg-warning" title="<?= h($it['holder_err']) ?>">ไม่พบชื่อ</span>
+              <?php elseif ($it['holder_id']): ?><i class="bi bi-person-check text-success"></i> <?= h($it['holder_name']) ?>
+              <?php else: ?><span class="text-muted">-</span><?php endif; ?></td><?php endif; ?>
             <td><?= $it['asset_no'] !== '' && isset($existing[$it['asset_no']]) ? '<span class="badge text-bg-info">มีในระบบแล้ว</span>' : '<span class="badge text-bg-success">ใหม่</span>' ?></td>
           </tr>
         <?php endforeach; ?>

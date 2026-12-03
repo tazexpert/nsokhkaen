@@ -254,3 +254,30 @@ function save_loan_file(array $file): ?array
     $orig = mb_substr(preg_replace('/[\x00-\x1f\/\\\\]/u', '_', basename((string)$file['name'])), 0, 200);
     return [LOAN_FILE_DIR . '/' . $name, $orig ?: $name];
 }
+
+/** ผู้ใช้จากชื่อ-นามสกุล (ไม่ใส่คำนำหน้าได้) หรือชื่อผู้ใช้ → [user row|null, error] — ใช้ในการนำเข้าการยืม / ผู้ถือครองครุภัณฑ์ */
+function inv_find_user(string $v, string $role = 'ผู้ยืม'): array
+{
+    static $byName = null, $byUser = null;
+    if ($byName === null) {
+        $byName = $byUser = [];
+        foreach (db()->query('SELECT id, username, full_name, position, phone FROM core_users WHERE is_active = 1') as $u) {
+            $n = preg_replace('/\s+/u', '', $u['full_name']);
+            $byName[$n][] = $u;
+            $byName[preg_replace('/^(นางสาว|นาง|นาย|ว่าที่ร้อยตรี|ดร\.)/u', '', $n)][] = $u;
+            if ($u['username']) {
+                $byUser[mb_strtolower($u['username'])] = $u;
+            }
+        }
+    }
+    $k = preg_replace('/\s+/u', '', $v);
+    if (isset($byUser[mb_strtolower(trim($v))])) {
+        return [$byUser[mb_strtolower(trim($v))], null];
+    }
+    $list = $byName[$k] ?? $byName[preg_replace('/^(นางสาว|นาง|นาย|ว่าที่ร้อยตรี|ดร\.)/u', '', $k)] ?? [];   // ใส่คำนำหน้ามาแต่ในระบบไม่มี
+    $uniq = array_unique(array_column($list, 'id'));
+    if (count($uniq) === 1) {
+        return [$list[0], null];
+    }
+    return [null, $list ? 'ชื่อ' . $role . ' "' . $v . '" มีหลายบัญชี — ใช้ชื่อผู้ใช้แทน' : 'ไม่พบ' . $role . ' "' . $v . '" ในรายชื่อผู้ใช้'];
+}
