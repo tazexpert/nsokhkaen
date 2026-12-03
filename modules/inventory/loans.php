@@ -55,13 +55,13 @@ if ($loans) {
     }
 }
 
-$tabs = ['borrowed' => 'กำลังยืม', 'overdue' => 'เกินกำหนดคืน', 'returned' => 'คืนแล้ว', 'all' => 'ทั้งหมด'];
+$tabs = ['borrowed' => 'กำลังยืม', 'overdue' => 'เกินกำหนดคืน', 'pending' => 'รออนุมัติ e-office', 'returned' => 'คืนแล้ว', 'all' => 'ทั้งหมด'];
 $pageActions = $isAdmin ? '<a href="loan_import" class="btn btn-outline-success"><i class="bi bi-filetype-csv"></i> นำเข้า CSV</a>'
     . '<a href="loan_form" class="btn btn-success"><i class="bi bi-plus-lg"></i> บันทึกการยืม</a>' : '';
 require __DIR__ . '/header.php';
 ?>
 <ul class="nav nav-pills mb-3 flex-wrap gap-1">
-  <?php foreach ($tabs as $k => $label): $n = $counts[$k] ?? 0; if (!$n && in_array($k, ['overdue'], true) && $tab !== $k) continue; ?>
+  <?php foreach ($tabs as $k => $label): $n = $counts[$k] ?? 0; if (!$n && in_array($k, ['overdue', 'pending'], true) && $tab !== $k) continue; ?>
     <li class="nav-item"><a class="nav-link <?= $tab === $k ? 'active' : '' ?>" href="?tab=<?= $k ?>&q=<?= urlencode($q) ?>"><?= h($label) ?>
       <?php if ($n): ?><span class="badge <?= $k === 'overdue' ? 'text-bg-danger' : ($tab === $k ? 'text-bg-light' : 'text-bg-secondary') ?>"><?= $n ?></span><?php endif; ?></a></li>
   <?php endforeach; ?>

@@ -26,8 +26,8 @@ if ($id) {
         flash('ไม่พบรายการยืม', 'danger');
         redirect('loans');
     }
-    if ($loan['status'] !== 'borrowed') {
-        flash('แก้ไขได้เฉพาะรายการที่กำลังยืม', 'warning');
+    if (!in_array($loan['status'], ['borrowed', 'pending'], true)) {
+        flash('แก้ไขได้เฉพาะรายการที่กำลังยืม / รออนุมัติ e-office', 'warning');
         redirect('loan_view?id=' . $id);
     }
     $st = $pdo->prepare('SELECT equipment_id FROM inv_loan_items WHERE loan_id = ? AND equipment_id IS NOT NULL ORDER BY sort_order, id');

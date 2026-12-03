@@ -15,7 +15,7 @@ const EQ_STATUS = [
 const LOAN_STATUS = [
     'borrowed'  => ['กำลังยืม', 'primary'],
     'returned'  => ['คืนแล้ว', 'success'],
-    'pending'   => ['รออนุมัติ', 'warning'],      // สถานะเดิม (ไม่ใช้แล้ว — อนุมัติผ่าน e-office)
+    'pending'   => ['รออนุมัติ e-office', 'warning'],   // ยืมรอบถัดไป: รอเลขที่หนังสือ e-office (loan_renew → อนุมัติที่ loan_view)
     'rejected'  => ['ไม่อนุมัติ', 'danger'],
     'cancelled' => ['ยกเลิก', 'secondary'],
 ];
@@ -68,7 +68,7 @@ function generate_loan_no(PDO $pdo): string
 function loan_ref(array $l): string
 {
     $doc = trim((string)($l['doc_no'] ?? ''));
-    return $doc !== '' ? $doc : 'ไม่ระบุเลขที่หนังสือ';
+    return $doc !== '' ? $doc : (($l['status'] ?? '') === 'pending' ? 'รอเลขที่หนังสือ e-office' : 'ไม่ระบุเลขที่หนังสือ');
 }
 
 /**
@@ -452,4 +452,44 @@ function loan_accessory_suggest(string $type, string $brand, string $model): arr
         $out[$key($c['name'])] ??= ['name' => $c['name'], 'brand' => $c['brand'] ?? $brand];
     }
     return array_values($out);
+}
+
+/**
+ * รอบการยืม (ไตรมาสตามปีงบประมาณ) ที่มีวันที่ $date
+ *   รอบ 1 ต.ค.–ธ.ค. · รอบ 2 ม.ค.–มี.ค. · รอบ 3 เม.ย.–มิ.ย. · รอบ 4 ก.ค.–ก.ย.
+ *   คืน ['no' => 1-4, 'fy' => ปีงบ พ.ศ., 'start' => Y-m-d, 'end' => Y-m-d, 'label']
+ */
+function loan_round(string $date): array
+{
+    $ts = strtotime($date) ?: time();
+    $y = (int)date('Y', $ts);
+    $m = (int)date('n', $ts);
+    $sm = intdiv($m - 1, 3) * 3 + 1;                       // เดือนแรกของไตรมาส (1, 4, 7, 10)
+    $no = [1 => 2, 4 => 3, 7 => 4, 10 => 1][$sm];
+    $fy = ($sm === 10 ? $y + 1 : $y) + 543;
+    $start = sprintf('%04d-%02d-01', $y, $sm);
+    $end = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $y, $sm + 2)));
+    $mn = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    return ['no' => $no, 'fy' => $fy, 'start' => $start, 'end' => $end,
+            'label' => 'รอบที่ ' . $no . ' ปีงบ ' . $fy . ' (' . $mn[$sm] . '–' . $mn[$sm + 2] . ' ' . ($y + 543) . ')'];
+}
+
+/** รอบถัดไปของใบยืม: รอบที่มีวันถัดจากวันครบกำหนดคืน (ถ้าผ่านมาแล้ว = รอบปัจจุบัน) + อีก 3 รอบ ให้เลือก */
+function loan_next_rounds(string $dueDate, int $n = 4): array
+{
+    $from = max(date('Y-m-d', strtotime($dueDate . ' +1 day')), date('Y-m-d'));
+    $out = [];
+    for ($i = 0; $i < $n; $i++) {
+        $r = loan_round($from);
+        $out[] = $r;
+        $from = date('Y-m-d', strtotime($r['end'] . ' +1 day'));
+    }
+    return $out;
+}
+
+/** ผู้ยืมจัดการใบยืมของตนเองได้ (บันทึกวันที่ส่งคืน / ขอยืมรอบถัดไป / ใส่เลขที่ e-office) — ผู้ดูแลทำได้ทุกใบ */
+function can_manage_loan(array $loan): bool
+{
+    $me = current_user();
+    return user_can(INV_MODULE, 'admin') || ($me && (int)$loan['borrower_id'] === (int)$me['id']);
 }

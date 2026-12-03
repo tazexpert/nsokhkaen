@@ -1,5 +1,9 @@
 <?php
-/** รายละเอียดการยืมครุภัณฑ์ + ไฟล์ใบยืม (พิมพ์) + บันทึกรับคืน / ลบรายการ */
+/**
+ * รายละเอียดการยืมครุภัณฑ์ + ไฟล์ใบยืม (พิมพ์) + บันทึกรับคืน / ลบรายการ
+ *   ผู้ยืม (ใบของตนเอง) และผู้ดูแล: บันทึกวันที่ส่งคืน · ยืมรอบถัดไป (loan_renew) · พิมพ์แบบขออนุมัติ (loan_request_print)
+ *   ใบ "รออนุมัติ e-office": ใส่เลขที่หนังสือ e-office ที่ได้รับอนุมัติ → กำลังยืม
+ */
 require_once __DIR__ . '/bootstrap.php';
 $me = require_module(INV_MODULE);
 $pdo = db();
@@ -14,13 +18,17 @@ if (!$loan || !can_view_loan($loan)) {
     redirect('loans');
 }
 
+$canManage = can_manage_loan($loan);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_module(INV_MODULE, 'admin');
     check_csrf();
     $action = post('action');
+    if (!$isAdmin && !($canManage && in_array($action, ['return', 'approve', 'cancel'], true))) {
+        flash('ไม่มีสิทธิ์ทำรายการนี้', 'danger');
+        redirect('loan_view?id=' . $id);
+    }
     if ($action === 'return' && $loan['status'] === 'borrowed') {
         $dt = DateTime::createFromFormat('!Y-m-d', post('returned_date'));
-        if (!$dt) {
+        if (!$dt || $dt->format('Y-m-d') > date('Y-m-d')) {
             flash('กรุณาระบุวันที่รับคืน', 'danger');
             redirect('loan_view?id=' . $id);
         }
@@ -33,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ids->execute([$id]);
         $inLoan = array_flip($ids->fetchAll(PDO::FETCH_COLUMN));
         $upd = $pdo->prepare('UPDATE inv_equipment SET status = ? WHERE id = ?');
-        foreach ((array)($_POST['eq_status'] ?? []) as $eid => $s) {
+        foreach ($isAdmin ? (array)($_POST['eq_status'] ?? []) : [] as $eid => $s) {   // สภาพครุภัณฑ์: ผู้ดูแลเท่านั้น
             if (isset(EQ_STATUS[$s], $inLoan[$eid])) {
                 $upd->execute([$s, (int)$eid]);
             }
@@ -41,6 +49,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->commit();
         audit_log('loan_return', 'loan #' . $id . ' ' . $loan['loan_no'], INV_MODULE);
         flash('บันทึกรับคืนเรียบร้อยแล้ว — ครุภัณฑ์กลับเป็น "ว่าง"');
+    } elseif ($action === 'approve' && $loan['status'] === 'pending') {
+        // ได้รับอนุมัติใน e-office แล้ว: ใส่เลขที่หนังสือ → เริ่มยืม (ครุภัณฑ์ต้องไม่ถูกยืมโดยใบอื่น)
+        $docNo = trim(post('doc_no'));
+        $ids = $pdo->prepare('SELECT equipment_id FROM inv_loan_items WHERE loan_id = ? AND equipment_id IS NOT NULL');
+        $ids->execute([$id]);
+        $busy = active_loans_by_equipment(array_map('intval', $ids->fetchAll(PDO::FETCH_COLUMN)));
+        if ($docNo === '') {
+            flash('กรุณาใส่เลขที่หนังสือ e-office', 'danger');
+        } elseif ($busy) {
+            $b = reset($busy);
+            flash('ยังเริ่มยืมไม่ได้ — มีครุภัณฑ์ในรายการนี้ยังถูกยืมอยู่ (' . $b['borrower_name'] . ' หนังสือ ' . loan_ref($b) . ') บันทึกคืนใบนั้นก่อน', 'danger');
+        } else {
+            $pdo->prepare("UPDATE inv_loans SET status = 'borrowed', doc_no = ?, lender_id = ?, lender_name = ?, lender_position = ?, lent_at = ?
+                WHERE id = ? AND status = 'pending'")
+                ->execute([mb_substr($docNo, 0, 100), $me['id'], $me['full_name'], $me['position'], $loan['start_date'] . ' ' . date('H:i:s'), $id]);
+            audit_log('loan_approve', 'loan #' . $id . ' ' . $docNo, INV_MODULE);
+            flash('บันทึกเลขที่หนังสือ e-office แล้ว — สถานะเป็น "กำลังยืม"');
+        }
+    } elseif ($action === 'cancel' && $loan['status'] === 'pending') {
+        $pdo->prepare("UPDATE inv_loans SET status = 'cancelled' WHERE id = ? AND status = 'pending'")->execute([$id]);
+        audit_log('loan_cancel', 'loan #' . $id, INV_MODULE);
+        flash('ยกเลิกใบขอยืมแล้ว');
     } elseif ($action === 'undo_return' && $loan['status'] === 'returned') {
         // แก้กรณีกดรับคืนผิด: ต้องไม่มีครุภัณฑ์ในใบนี้ถูกยืมโดยใบอื่นไปแล้ว
         $ids = $pdo->prepare('SELECT equipment_id FROM inv_loan_items WHERE loan_id = ? AND equipment_id IS NOT NULL');
@@ -74,8 +104,10 @@ $isPdf = $loan['file_path'] && str_ends_with(strtolower($loan['file_path']), '.p
 
 $pageTitle = 'รายการยืม ' . loan_ref($loan);
 $pageActions = '<a href="loans" class="btn btn-light"><i class="bi bi-arrow-left"></i> รายการยืม-คืน</a>'
+    . ($canManage && in_array($loan['status'], ['borrowed', 'returned'], true) ? '<a href="loan_renew?id=' . $id . '" class="btn btn-success"><i class="bi bi-arrow-repeat"></i> ยืมรอบถัดไป</a>' : '')
+    . '<a href="loan_request_print?id=' . $id . '" target="_blank" class="btn btn-outline-primary"><i class="bi bi-printer"></i> แบบขออนุมัติยืม</a>'
     . ($loan['file_path'] ? '<a href="loan_file?id=' . $id . '" target="_blank" class="btn btn-outline-dark"><i class="bi bi-printer"></i> เปิด/พิมพ์ใบยืม</a>' : '')
-    . ($isAdmin && $loan['status'] === 'borrowed' ? '<a href="loan_form?id=' . $id . '" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> แก้ไข</a>' : '');
+    . ($isAdmin && in_array($loan['status'], ['borrowed', 'pending'], true) ? '<a href="loan_form?id=' . $id . '" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> แก้ไข</a>' : '');
 require __DIR__ . '/header.php';
 ?>
 <div class="row g-3">
@@ -128,14 +160,33 @@ require __DIR__ . '/header.php';
   </div>
 
   <div class="col-xl-4">
-    <?php if ($isAdmin && $loan['status'] === 'borrowed'): ?>
-      <form method="post" class="card mb-3 border-primary" data-confirm="บันทึกรับคืนครุภัณฑ์?">
-        <div class="card-header bg-primary-subtle"><strong><i class="bi bi-box-arrow-in-down"></i> บันทึกรับคืน</strong></div>
+    <?php if ($canManage && $loan['status'] === 'pending'): ?>
+      <div class="card mb-3 border-warning">
+        <div class="card-header bg-warning-subtle"><strong><i class="bi bi-hourglass-split"></i> รออนุมัติในระบบ e-office</strong></div>
+        <div class="card-body">
+          <ol class="small ps-3 mb-3">
+            <li>พิมพ์ / บันทึก PDF <a href="loan_request_print?id=<?= $id ?>" target="_blank">แบบขออนุมัติยืมพัสดุ</a></li>
+            <li>ยื่นขออนุมัติในระบบ e-office</li>
+            <li>ได้รับอนุมัติแล้ว ใส่เลขที่หนังสือด้านล่าง → สถานะเป็น "กำลังยืม"</li>
+          </ol>
+          <form method="post" data-confirm="บันทึกเลขที่หนังสือและเริ่มการยืม?"><?= csrf_field() ?><input type="hidden" name="action" value="approve">
+            <label class="form-label">เลขที่หนังสือ e-office</label>
+            <input name="doc_no" class="form-control mb-2" placeholder="เช่น ขก 0013/1271" required>
+            <button class="btn btn-warning w-100"><i class="bi bi-check2-circle"></i> ได้รับอนุมัติแล้ว — เริ่มยืม</button>
+          </form>
+          <form method="post" class="mt-2 text-end" data-confirm="ยกเลิกใบขอยืมนี้?"><?= csrf_field() ?><input type="hidden" name="action" value="cancel">
+            <button class="btn btn-link btn-sm text-danger p-0">ยกเลิกใบขอยืม</button></form>
+        </div>
+      </div>
+    <?php endif; ?>
+    <?php if ($canManage && $loan['status'] === 'borrowed'): ?>
+      <form method="post" class="card mb-3 border-primary" data-confirm="บันทึกส่งคืนครุภัณฑ์?">
+        <div class="card-header bg-primary-subtle"><strong><i class="bi bi-box-arrow-in-down"></i> <?= $isAdmin ? 'บันทึกรับคืน' : 'บันทึกวันที่ส่งคืน' ?></strong></div>
         <div class="card-body">
           <?= csrf_field() ?><input type="hidden" name="action" value="return">
-          <label class="form-label">วันที่รับคืน</label>
+          <label class="form-label"><?= $isAdmin ? 'วันที่รับคืน' : 'วันที่ส่งคืน' ?></label>
           <input type="date" name="returned_date" class="form-control mb-2" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" required>
-          <?php foreach ($items as $it): if (!$it['equipment_id'] || $it['eq_status'] === null) continue; ?>
+          <?php foreach ($isAdmin ? $items : [] as $it): if (!$it['equipment_id'] || $it['eq_status'] === null) continue; ?>
             <label class="form-label small mb-1 mt-1">สภาพ: <span class="font-monospace"><?= h($it['asset_no'] ?: $it['brand_model']) ?></span></label>
             <select name="eq_status[<?= (int)$it['equipment_id'] ?>]" class="form-select form-select-sm">
               <?php foreach (EQ_STATUS as $k => $s): ?><option value="<?= $k ?>" <?= $it['eq_status'] === $k ? 'selected' : '' ?>><?= h($s[0]) ?></option><?php endforeach; ?>
@@ -143,7 +194,8 @@ require __DIR__ . '/header.php';
           <?php endforeach; ?>
           <label class="form-label mt-2">หมายเหตุการรับคืน</label>
           <input name="return_note" class="form-control mb-3" placeholder="เช่น ครบถ้วน สมบูรณ์">
-          <button class="btn btn-primary w-100"><i class="bi bi-check2-all"></i> ได้รับครุภัณฑ์คืนแล้ว</button>
+          <button class="btn btn-primary w-100"><i class="bi bi-check2-all"></i> <?= $isAdmin ? 'ได้รับครุภัณฑ์คืนแล้ว' : 'ส่งคืนแล้ว' ?></button>
+          <div class="small text-muted mt-2"><i class="bi bi-arrow-repeat"></i> ยืมเครื่องเดิมต่อรอบถัดไป ใช้ปุ่ม <a href="loan_renew?id=<?= $id ?>">ยืมรอบถัดไป</a> (บันทึกคืนและสร้างใบขอยืมใหม่พร้อมกัน)</div>
         </div>
       </form>
     <?php endif; ?>
