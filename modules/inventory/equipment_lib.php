@@ -358,3 +358,10 @@ function eq_thumb(?string $path, int $size = 40, ?string $typeName = null, strin
         . '<img src="' . h($url) . '" alt="' . h($caption) . '" loading="lazy"></button>';
 }
 
+/** ชื่อต้น (ตัดคำนำหน้าและนามสกุล) เช่น "นางปิ่นอนงค์ นาพิลา" → "ปิ่นอนงค์" */
+function person_first_name(string $full): string
+{
+    $n = trim(preg_replace('/^(นางสาว|นาง|นาย|น\.ส\.|ว่าที่\s*ร(้อย)?\.?\s*ต(รี)?\.?(หญิง)?|ดร\.|Mr\.|Mrs\.|Ms\.|Miss)\s*/u', '', trim($full)));
+    return preg_split('/\s+/u', $n)[0] ?: $full;
+}
+

@@ -22,6 +22,9 @@ $numLink = function (int $n, string $loan = '', ?string $model = null, string $c
     return '<a href="' . h($href) . '" class="num-link ' . $cls . '">' . number_format($n) . '</a>';
 };
 $who = $g['hold'] ? 'ผู้ถือครอง/ผู้ยืม' : 'ผู้ยืม';
+// แถบเมนู: ประเภทครุภัณฑ์ทั้งหมด · รุ่นแท็บเล็ตแสดงเฉพาะเมื่อดูประเภทแท็บเล็ต (หรือรุ่นแท็บเล็ต)
+$tabletType = $g['level'] === 'model' || preg_match('/tablet|แท็บเล็ต/iu', $g['label']) ? $g['type_id'] : 0;
+$navGroups = array_filter($groups, fn($x) => $x['level'] === 'type' || ($tabletType && $x['type_id'] === $tabletType));
 
 $pageTitle = 'สรุปการยืม ' . $g['label'];
 $pageActions = '<a href="equipment" class="btn btn-light"><i class="bi bi-arrow-left"></i> ครุภัณฑ์</a>'
@@ -30,8 +33,8 @@ $pageActions = '<a href="equipment" class="btn btn-light"><i class="bi bi-arrow-
 require __DIR__ . '/header.php';
 ?>
 <ul class="nav nav-pills mb-3 no-print">
-  <?php foreach ($groups as $i => $x): ?>
-    <?php if ($i > 0 && $x['level'] !== $groups[$i - 1]['level']): ?><li class="nav-item vr mx-2"></li><?php endif; ?>
+  <?php $prevLv = 'type'; foreach ($navGroups as $i => $x): ?>
+    <?php if ($x['level'] !== $prevLv): $prevLv = $x['level']; ?><li class="nav-item vr mx-2"></li><?php endif; ?>
     <li class="nav-item"><a class="nav-link<?= $i === $gi ? ' active' : '' ?>" href="equipment_group?g=<?= $i ?>"><?= h($x['label']) ?>
       <span class="badge <?= $i === $gi ? 'text-bg-light' : 'text-bg-secondary' ?> ms-1"><?= (int)$x['borrowed'] ?>/<?= (int)$x['total'] ?></span></a></li>
   <?php endforeach; ?>
@@ -52,32 +55,17 @@ require __DIR__ . '/header.php';
 </div>
 
 <div class="card mb-4">
-  <div class="card-header d-flex align-items-center flex-wrap gap-2"><strong><i class="bi bi-people-fill text-primary"></i> อยู่กับใคร — <?= $who ?> (<?= count($g['loans']) ?>)</strong>
-    <span class="small text-muted">เกินกำหนด/ใกล้ครบกำหนดคืนก่อน<?= $g['hold'] ? ' · ผู้ถือครองไม่มีกำหนดคืน' : '' ?></span></div>
+  <div class="card-header d-flex align-items-center flex-wrap gap-2"><strong><i class="bi bi-people-fill text-primary"></i> <?= $who ?></strong></div>
   <div class="card-body">
     <?php if ($g['loans']): ?>
     <div class="who-grid" data-reveal>
       <?php foreach ($g['loans'] as $i => $l): ?>
-      <div class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($i, 12) * 40 ?>ms">
-        <?= user_avatar(['photo' => $l['photo']], 52) ?>
-        <div class="min-w-0 flex-grow-1">
-          <div class="fw-semibold text-truncate"><?= h($l['name']) ?></div>
-          <div class="d-flex align-items-center gap-2 mt-1">
-            <?= eq_thumb($l['image'], 34, $g['label'], $l['asset'] . ' · ' . $l['model']) ?>
-            <div class="min-w-0 small lh-sm">
-              <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="font-monospace text-decoration-none"><?= h($l['asset']) ?></a>
-              <div class="text-muted text-truncate"><?= h($l['model']) ?></div>
-            </div>
-          </div>
-          <div class="small mt-1">
-            <?php if ($l['loan_id']): ?>
-              <a href="loan_view?id=<?= $l['loan_id'] ?>" class="text-reset"><i class="bi bi-file-earmark-text"></i> <?= h($l['ref']) ?></a>
-              · <span class="<?= $l['over'] ? 'text-danger fw-semibold' : 'text-muted' ?>">คืน <?= h(thai_date($l['due'])) ?></span>
-              <?php if ($l['over']): ?><span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?>
-            <?php else: ?><span class="badge text-bg-light border fw-normal"><i class="bi bi-person-workspace text-success"></i> ผู้ถือครอง</span><?php endif; ?>
-          </div>
-        </div>
-      </div>
+      <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($i, 12) * 40 ?>ms"
+         title="<?= h($l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>">
+        <?= user_avatar(['photo' => $l['photo']], 44) ?>
+        <span class="min-w-0"><span class="d-block fw-semibold text-truncate"><?= h($l['name']) ?></span>
+          <span class="d-block small text-muted text-truncate"><?= h($l['model']) ?></span></span>
+      </a>
       <?php endforeach; ?>
     </div>
     <?php else: ?><div class="text-center text-muted py-4">ยังไม่มี<?= $who ?> — ว่างทุกเครื่อง</div><?php endif; ?>
@@ -113,8 +101,9 @@ require __DIR__ . '/header.php';
 <?php endif; ?>
 <style>
 .who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem}
-.who-card{display:flex;gap:.75rem;align-items:flex-start;padding:.75rem;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
+.who-card{display:flex;gap:.7rem;align-items:center;padding:.6rem .75rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
 .who-card.is-over{border-color:#fca5a5;background:#fef2f2}
+.who-card:hover{color:inherit;border-color:var(--bs-primary)}
 @media print{.who-grid{grid-template-columns:repeat(3,1fr)}.who-card{break-inside:avoid}}
 .num-link{text-decoration:none;font-weight:600;border-bottom:1px dashed currentColor}
 .num-link:hover{border-bottom-style:solid}

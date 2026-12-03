@@ -52,7 +52,7 @@ $link = fn(array $f) => 'equipment?' . http_build_query(array_filter($f)) . '#li
 
 // ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ + แท็บเล็ตแยกตามรุ่น (คลิกการ์ด → equipment_group?g=index) ----------
 $models = eq_loan_groups($activeLoans);
-$tabletModels = array_filter($models, fn($m) => $m['level'] === 'model');
+$tabletModels = array_filter($models, fn($m) => $m['level'] === 'model' && $m['loans']);   // แท็บเล็ตเฉพาะรุ่นที่มีผู้ยืม
 
 // ---------- รายการ ----------
 $q = trim($_GET['q'] ?? '');
@@ -130,72 +130,37 @@ require __DIR__ . '/header.php';
   <?php endforeach; ?>
 </div>
 <?php if ($tabletModels): ?>
-<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi bi-tablet text-primary"></i> แท็บเล็ตแยกตามรุ่น
-  <span class="fw-normal text-muted small">— เครื่องอยู่กับใคร</span></h2></div>
+<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi bi-tablet text-primary"></i> แท็บเล็ตแยกตามรุ่น</h2></div>
 <div class="row g-3 mb-4" data-reveal>
-  <?php $n = 0; foreach ($tabletModels as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; $more = count($m['loans']) - 5; ?>
-  <div class="col-md-6 col-xxl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
-    <div class="tm-card">
-      <div class="tm-head">
-        <?= eq_thumb($m['image'], 76, 'แท็บเล็ต', $m['label']) ?>
-        <div class="min-w-0 flex-grow-1">
-          <?php if ($isAdmin): ?><a href="equipment_group?g=<?= $i ?>" class="tm-name"><?= h($m['label']) ?></a><?php else: ?><span class="tm-name"><?= h($m['label']) ?></span><?php endif; ?>
-          <div class="small text-muted"><?= $m['fy'] ? 'ปีงบ ' . $m['fy'] . ' · ' : '' ?><?= number_format($m['total']) ?> เครื่อง</div>
-          <div class="d-flex flex-wrap gap-1 mt-1">
-            <span class="tm-pill tm-busy"><i class="bi bi-person-fill"></i> <?= $m['verb'] ?> <?= number_format($m['borrowed']) ?></span>
-            <span class="tm-pill tm-free"><i class="bi bi-check-circle"></i> ว่าง <?= number_format($m['available']) ?></span>
-            <?php if ($m['other']): ?><span class="tm-pill tm-other"><i class="bi bi-tools"></i> เสีย/รอจำหน่าย <?= number_format($m['other']) ?></span><?php endif; ?>
-          </div>
-        </div>
-      </div>
-      <span class="tm-bar" title="<?= $m['verb'] ?> <?= $pct ?>%"><span class="bar-fill" style="width:<?= $pct ?>%"></span></span>
-      <?php if ($isAdmin): ?>
-      <div class="tm-who">
-        <div class="tm-sec">อยู่กับ (<?= count($m['loans']) ?> คน)</div>
-        <?php foreach (array_slice($m['loans'], 0, 5) as $l): ?>
-        <div class="tm-person<?= $l['over'] ? ' is-over' : '' ?>">
-          <?= user_avatar(['photo' => $l['photo']], 34) ?>
-          <div class="min-w-0 flex-grow-1">
-            <div class="text-truncate fw-semibold"><?= h($l['name']) ?></div>
-            <div class="small text-muted text-truncate"><a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="font-monospace text-reset"><?= h($l['asset']) ?></a>
-              <?php if ($l['loan_id']): ?> · <a href="loan_view?id=<?= $l['loan_id'] ?>" class="text-reset">คืน <?= h(thai_date($l['due'])) ?></a><?php else: ?> · ผู้ถือครอง<?php endif; ?></div>
-          </div>
-          <?php if ($l['over']): ?><span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?>
-        </div>
-        <?php endforeach; ?>
-        <?php if (!$m['loans']): ?><div class="small text-muted py-1">ยังไม่มีผู้ยืม — ว่างทุกเครื่อง</div><?php endif; ?>
-        <?php if ($more > 0): ?><a href="equipment_group?g=<?= $i ?>" class="small d-inline-block mt-1">+ อีก <?= $more ?> คน · ดูทั้งหมด <i class="bi bi-arrow-right"></i></a><?php endif; ?>
-      </div>
-      <?php if ($m['free']): ?>
-      <div class="tm-freelist"><span class="tm-sec me-1">ว่างพร้อมให้ยืม</span>
-        <?php foreach (array_slice($m['free'], 0, 6) as $f): ?><a href="equipment_view?id=<?= $f['equipment_id'] ?>" class="tm-chip font-monospace"><?= h($f['asset']) ?></a><?php endforeach; ?>
-        <?php if (count($m['free']) > 6): ?><a href="equipment?<?= h(http_build_query($m['filter'] + ['loan' => 'available'])) ?>#list" class="tm-chip">+<?= count($m['free']) - 6 ?></a><?php endif; ?>
-      </div>
-      <?php endif; ?>
-      <?php endif; ?>
-    </div>
+  <?php $n = 0; foreach ($tabletModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
+  <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
+    <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>">
+      <span class="tm-photo"><?php if ($m['image']): ?><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi bi-tablet"></i><?php endif; ?></span>
+      <span class="min-w-0 flex-grow-1">
+        <span class="d-flex align-items-baseline gap-2"><span class="tm-name text-truncate"><?= h($m['label']) ?></span>
+          <span class="ms-auto small text-muted text-nowrap"><?= $m['verb'] ?> <strong class="text-primary"><?= number_format($m['borrowed']) ?></strong>/<?= number_format($m['total']) ?></span></span>
+        <?php if ($isAdmin): /* ชื่อผู้ยืม: เฉพาะผู้ดูแล · แสดงชื่อต้น (เกินกำหนด = สีแดง) */ ?>
+        <span class="tm-names">
+          <?php foreach ($m['loans'] as $l): ?><span class="tm-nm<?= $l['over'] ? ' is-over' : '' ?>" title="<?= h($l['name'] . ' · ' . $l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>"><?= h(person_first_name($l['name'])) ?></span><?php endforeach; ?>
+        </span>
+        <?php endif; ?>
+      </span>
+    </<?= $tag ?>>
   </div>
   <?php endforeach; ?>
 </div>
 <?php endif; ?>
 <style>
-.tm-card{height:100%;display:flex;flex-direction:column;gap:.6rem;padding:1rem;border-radius:16px;background:var(--bs-body-bg,#fff);
-  border:1px solid var(--bs-border-color,#e5e7eb);box-shadow:0 4px 14px rgba(15,23,42,.05)}
-.tm-head{display:flex;gap:.85rem;align-items:center}
-.tm-name{font-weight:700;font-size:1.02rem;text-decoration:none;color:inherit}
-a.tm-name:hover{color:var(--bs-primary)}
-.tm-pill{font-size:.75rem;border-radius:999px;padding:.12rem .55rem;font-weight:600}
-.tm-busy{background:#dbeafe;color:#1d4ed8}.tm-free{background:#d1fae5;color:#047857}.tm-other{background:#f1f5f9;color:#64748b}
-.tm-bar{display:block;height:6px;border-radius:6px;background:#e2e8f0;overflow:hidden}
-.tm-bar .bar-fill{background:linear-gradient(90deg,#2563eb,#60a5fa)}
-.tm-sec{font-size:.72rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.02em}
-.tm-who{display:flex;flex-direction:column;gap:.15rem}
-.tm-person{display:flex;align-items:center;gap:.6rem;padding:.35rem .4rem;border-radius:10px}
-.tm-person:hover{background:#f8fafc}
-.tm-person.is-over{background:#fef2f2}
-.tm-freelist{margin-top:auto;padding-top:.5rem;border-top:1px dashed var(--bs-border-color,#e5e7eb);display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
-.tm-chip{font-size:.72rem;padding:.1rem .45rem;border-radius:6px;background:#ecfdf5;color:#047857;text-decoration:none;border:1px solid #a7f3d0}
-.tm-chip:hover{background:#d1fae5}
+.tm-card{height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem;border-radius:14px;background:var(--bs-body-bg,#fff);
+  border:1px solid var(--bs-border-color,#e5e7eb);box-shadow:0 3px 10px rgba(15,23,42,.05);color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
+.tm-link:hover,.tm-link:focus-visible{color:inherit;transform:translateY(-2px);box-shadow:0 8px 20px rgba(15,23,42,.1)}
+.tm-photo{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--bs-border-color,#e5e7eb);display:grid;place-items:center;overflow:hidden;background:#fff;color:#adb5bd;font-size:1.4rem}
+.tm-photo img{width:100%;height:100%;object-fit:contain;padding:3px}
+.tm-name{font-weight:700}
+.tm-names{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.35rem}
+.tm-nm{font-size:.78rem;padding:.05rem .5rem;border-radius:999px;background:#eff6ff;color:#1d4ed8;white-space:nowrap}
+.tm-nm.is-over{background:#fee2e2;color:#b91c1c;font-weight:600}
+@media (prefers-reduced-motion:reduce){.tm-card{transition:none}.tm-link:hover{transform:none}}
 @media print{.tm-card{box-shadow:none;break-inside:avoid}}
 .eq-tile{display:block;height:100%;border-radius:16px;padding:1rem 1.15rem;color:#fff;text-decoration:none;background:var(--tg);
   box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 30%,transparent);transition:transform .15s,box-shadow .15s}
