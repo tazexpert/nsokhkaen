@@ -86,7 +86,7 @@ require __DIR__ . '/header.php';
           <tr>
             <td><a href="loan_view?id=<?= (int)$l['id'] ?>" class="fw-semibold">ดู</a>
               <?php if ($l['status'] !== 'borrowed'): ?><div><?= loan_status_badge($l['status']) ?></div><?php endif; ?></td>
-            <td><?= h($l['borrower_name']) ?><div class="small text-muted"><?= h($l['borrower_position']) ?></div></td>
+            <td><?= inv_person_link($l['borrower_id'], $l['borrower_name']) ?><div class="small text-muted"><?= h($l['borrower_position']) ?></div></td>
             <td class="small font-monospace" style="max-width:260px"><?= h($l['item_list']) ?></td>
             <td class="small text-nowrap"><?= h(thai_date($l['start_date'])) ?> – <?= h(thai_date($l['due_date'])) ?></td>
             <td><input name="doc_no[<?= (int)$l['id'] ?>]" class="form-control form-control-sm" value="<?= h($l['doc_no']) ?>" maxlength="100"></td>

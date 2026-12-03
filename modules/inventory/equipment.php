@@ -151,20 +151,20 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
 <div class="tm-sec mb-3" style="--sc:<?= $secColor ?>">   <?php /* การ์ดครอบแต่ละประเภท (สีตามประเภท) */ ?>
 <div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0 fw-bold" style="color:<?= $secColor ?>"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?>"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
 <div class="row g-3" data-reveal>
-  <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
+  <?php $n = 0; foreach ($secModels as $i => $m): ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
-    <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>" style="--mc:<?= $mcColors[$mcI++ % count($mcColors)] ?>">
+    <div class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>" style="--mc:<?= $mcColors[$mcI++ % count($mcColors)] ?>">
       <span class="tm-photo"><?php if ($m['image']): ?><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($m['icon']) ?>"></i><?php endif; ?></span>
       <span class="min-w-0 flex-grow-1">
-        <span class="d-flex align-items-baseline gap-2"><span class="tm-name text-truncate"><?= h($m['label']) ?></span>
+        <span class="d-flex align-items-baseline gap-2"><?php if ($isAdmin): ?><a href="equipment_group?g=<?= $i ?>" class="tm-name text-truncate stretched-link"><?= h($m['label']) ?></a><?php else: ?><span class="tm-name text-truncate"><?= h($m['label']) ?></span><?php endif; ?>
           <span class="ms-auto small text-muted text-nowrap"><?= $m['verb'] ?> <strong class="text-primary"><?= number_format($m['borrowed']) ?></strong>/<?= number_format($m['total']) ?></span></span>
         <?php if ($isAdmin): /* ชื่อผู้ยืม: เฉพาะผู้ดูแล · แสดงชื่อต้น (เกินกำหนด = สีแดง) */ ?>
         <span class="tm-names">
-          <?php foreach ($m['loans'] as $l): ?><span class="tm-nm<?= $l['over'] ? ' is-over' : '' ?>" title="<?= h($l['name'] . ' · ' . $l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>"><?= h(person_first_name($l['name'])) ?></span><?php endforeach; ?>
+          <?php foreach ($m['loans'] as $l): ?><a href="equipment_person?u=<?= (int)$l['user_id'] ?>" class="tm-nm<?= $l['over'] ? ' is-over' : '' ?>" title="<?= h($l['name'] . ' · ' . $l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '') . ' — คลิกดูครุภัณฑ์ของบุคคลนี้') ?>"><?= h(person_first_name($l['name'])) ?></a><?php endforeach; ?>
         </span>
         <?php endif; ?>
       </span>
-    </<?= $tag ?>>
+    </div>
   </div>
   <?php endforeach; ?>
 </div>
@@ -174,19 +174,22 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
 .tm-sec{background:#fff;border:1px solid color-mix(in srgb,var(--sc) 35%,#fff);border-top:4px solid var(--sc);border-radius:16px;padding:.85rem 1rem 1rem;
   box-shadow:0 4px 14px color-mix(in srgb,var(--sc) 12%,transparent)}
 @media print{.tm-sec{box-shadow:none;break-inside:avoid}}
-.tm-card{--mc:#2563eb;height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem .7rem .9rem;border-radius:14px;
+.tm-card{--mc:#2563eb;position:relative;height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem .7rem .9rem;border-radius:14px;
   background:linear-gradient(135deg,color-mix(in srgb,var(--mc) 14%,#fff),color-mix(in srgb,var(--mc) 5%,#fff));
   border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);border-left:6px solid var(--mc);
   box-shadow:0 3px 10px color-mix(in srgb,var(--mc) 12%,transparent);color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
-.tm-link:hover,.tm-link:focus-visible{color:inherit;transform:translateY(-2px);box-shadow:0 8px 20px color-mix(in srgb,var(--mc) 25%,transparent)}
+.tm-link:hover,.tm-link:focus-within{color:inherit;transform:translateY(-2px);box-shadow:0 8px 20px color-mix(in srgb,var(--mc) 25%,transparent)}
 .tm-card .tm-name{color:color-mix(in srgb,var(--mc) 75%,#000)}
 .tm-card .text-primary{color:var(--mc)!important}
 .tm-photo{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);display:grid;place-items:center;overflow:hidden;background:#fff;color:#adb5bd;font-size:1.4rem}
 .tm-photo img{width:100%;height:100%;object-fit:contain;padding:3px}
-.tm-name{font-weight:700}
+.tm-name{font-weight:700;text-decoration:none}
+.tm-names{position:relative;z-index:2}   /* ชิปชื่ออยู่เหนือ stretched-link ของการ์ด */
 .tm-names{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.35rem}
 .tm-nm{font-size:.78rem;padding:.05rem .5rem;border-radius:999px;background:#fff;color:color-mix(in srgb,var(--mc) 80%,#000);
   border:1px solid color-mix(in srgb,var(--mc) 35%,#fff);white-space:nowrap}
+.tm-nm{text-decoration:none;transition:background .15s,color .15s}
+.tm-nm:hover,.tm-nm:focus-visible{background:var(--mc);color:#fff;border-color:var(--mc)}
 .tm-nm.is-over{background:#dc2626;color:#fff;border-color:#dc2626;font-weight:600}
 @media (prefers-reduced-motion:reduce){.tm-card{transition:none}.tm-link:hover{transform:none}}
 @media print{.tm-card{box-shadow:none;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -302,9 +305,10 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
           <a href="equipment_view?id=<?= (int)$e['id'] ?>" class="fw-semibold text-decoration-none"><?= h(eq_model_name($e)) ?></a>
           <span class="font-monospace small"><?= $e['asset_no'] ? h($e['asset_no']) : '<span class="text-muted fst-italic">(ยังไม่มีเลข)</span>' ?></span>
           <span class="small text-muted"><?= h($e['type_name'] ?? '-') ?><?= $e['fiscal_year'] ? ' · ปี ' . h($e['fiscal_year']) : '' ?></span>
-          <span class="small mt-auto pt-1"><?php if ($loan): ?><a href="loan_view?id=<?= (int)$loan['loan_id'] ?>" class="text-decoration-none"><i class="bi bi-person-fill text-primary"></i> <?= h($loan['borrower_name']) ?></a>
+          <span class="small mt-auto pt-1"><?php if ($loan): ?><i class="bi bi-person-fill text-primary"></i> <?= inv_person_link($loan['borrower_id'], $loan['borrower_name']) ?>
+            <a href="loan_view?id=<?= (int)$loan['loan_id'] ?>" class="text-decoration-none" title="ดูใบยืม"><i class="bi bi-file-earmark-text"></i></a>
             <?php if ($loan['due_date'] < date('Y-m-d')): ?><span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?>
-          <?php elseif ($e['assigned_name']): ?><i class="bi bi-person-workspace text-success"></i> <?= h($e['assigned_name']) ?>
+          <?php elseif ($e['assigned_name']): ?><i class="bi bi-person-workspace text-success"></i> <?= inv_person_link($e['assigned_user_id'], $e['assigned_name']) ?>
           <?php else: ?><span class="text-muted">ว่าง</span><?php endif; ?></span>
         </div>
       </div>
@@ -333,12 +337,11 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
             <td class="text-center"><?= $age === null ? '-' : $age ?></td>
             <td class="text-nowrap"><?= eq_status_badge($e['status']) ?></td>
             <td class="small eq-person"><?php if ($loan): ?>
-              <a href="loan_view?id=<?= (int)$loan['loan_id'] ?>" class="text-decoration-none">
-                <i class="bi bi-person-fill text-primary"></i> <?= h($loan['borrower_name']) ?></a>
-              <div class="text-muted">คืน <?= h(thai_date($loan['due_date'])) ?>
+              <i class="bi bi-person-fill text-primary"></i> <?= inv_person_link($loan['borrower_id'], $loan['borrower_name']) ?>
+              <div class="text-muted"><a href="loan_view?id=<?= (int)$loan['loan_id'] ?>" class="text-reset" title="ดูใบยืม">คืน <?= h(thai_date($loan['due_date'])) ?></a>
                 <?php if ($loan['due_date'] < date('Y-m-d')): ?><span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?></div>
             <?php elseif ($e['assigned_name']): ?>
-              <i class="bi bi-person-workspace text-success"></i> <?= h($e['assigned_name']) ?><div class="text-muted">ผู้ถือครอง</div>
+              <i class="bi bi-person-workspace text-success"></i> <?= inv_person_link($e['assigned_user_id'], $e['assigned_name']) ?><div class="text-muted">ผู้ถือครอง</div>
             <?php else: ?><span class="text-muted">-</span><?php endif; ?></td>
             <td class="small text-muted"><?= h($e['note']) ?></td>
           </tr>

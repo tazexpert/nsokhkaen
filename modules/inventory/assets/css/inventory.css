@@ -48,3 +48,8 @@
 .eq-card .eq-card-status { position: absolute; top: .5rem; right: .5rem; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .eq-card { transition: none; } .eq-card:hover { transform: none; } }
 @media print { .eq-grid { grid-template-columns: repeat(4, 1fr); } .eq-card { break-inside: avoid; box-shadow: none; transform: none; } }
+
+/* ชื่อบุคคล → หน้าสรุปครุภัณฑ์รายบุคคล (inv_person_link) */
+.person-link{color:inherit;text-decoration:none;border-bottom:1px dashed currentColor}
+.person-link:hover,.person-link:focus-visible{color:var(--bs-primary);border-bottom-style:solid}
+@media print{.person-link{border-bottom:0}}

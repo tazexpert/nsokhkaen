@@ -81,7 +81,7 @@ require __DIR__ . '/header.php';
         <tr class="<?= $od ? 'table-danger' : '' ?>">
           <td><a href="loan_view?id=<?= (int)$l['id'] ?>" class="fw-semibold text-decoration-none<?= $l['doc_no'] ? '' : ' text-muted fw-normal fst-italic' ?>"><?= h(loan_ref($l)) ?></a>
             <div class="small text-muted">บันทึก <?= h(thai_date($l['created_at'])) ?></div></td>
-          <td><?= h($l['borrower_name']) ?><div class="small text-muted"><?= h($l['borrower_position']) ?></div></td>
+          <td><?= inv_person_link($l['borrower_id'], $l['borrower_name']) ?><div class="small text-muted"><?= h($l['borrower_position']) ?></div></td>
           <td class="small" style="max-width:360px"><div class="d-flex align-items-center gap-2">
             <?php if ($imgs = $loanImgs[(int)$l['id']] ?? []): ?><span class="eq-stack"><?php foreach (array_slice($imgs, 0, 4, true) as $ip => $nm): ?><?= eq_thumb($ip, 38, null, $nm) ?><?php endforeach; ?></span><?php endif; ?>
             <span class="min-w-0"><span class="badge text-bg-light border"><?= (int)$l['item_count'] ?> รายการ</span> <?= h(mb_strimwidth((string)$l['item_list'], 0, 90, '…')) ?></span></div></td>

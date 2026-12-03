@@ -90,11 +90,11 @@ require __DIR__ . '/header.php';
       </div>
       <div class="who-grid" data-reveal>
         <?php foreach ($ls as $l): ?>
-        <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($n++, 12) * 40 ?>ms"
+        <div class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($n++, 12) * 40 ?>ms"
            title="<?= h($l['name'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>">
-          <span class="min-w-0"><span class="d-block fw-semibold text-truncate"><?= h($l['name']) ?></span>
-            <span class="d-block small text-muted text-truncate"><span class="font-monospace"><?= h($l['asset']) ?></span><?php if ($l['over']): ?> <span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?></span></span>
-        </a>
+          <span class="min-w-0"><span class="d-block fw-semibold text-truncate who-name"><?= inv_person_link($l['user_id'], $l['name']) ?></span>
+            <span class="d-block small text-muted text-truncate"><a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="font-monospace text-reset text-decoration-none stretched-link"><?= h($l['asset']) ?></a><?php if ($l['over']): ?> <span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?></span></span>
+        </div>
         <?php endforeach; ?>
       </div>
     </section>
@@ -137,7 +137,8 @@ require __DIR__ . '/header.php';
 .who-model+.who-model{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--bs-border-color,#e5e7eb)}
 .who-model-head{display:flex;align-items:center;gap:.75rem;margin-bottom:.65rem}
 .who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.5rem}
-.who-card{display:flex;gap:.5rem;align-items:center;padding:.45rem .7rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
+.who-card{position:relative;display:flex;gap:.5rem;align-items:center;padding:.45rem .7rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
+.who-name{position:relative;z-index:2}   /* ชื่อ → หน้าบุคคล · ส่วนอื่นของการ์ด → หน้าครุภัณฑ์ */
 .who-card.is-over{border-color:#fca5a5;background:#fef2f2}
 .who-card:hover{color:inherit;border-color:var(--bs-primary)}
 @media print{.who-grid{grid-template-columns:repeat(4,1fr)}.who-card{break-inside:avoid}.who-model{break-inside:avoid-page}}

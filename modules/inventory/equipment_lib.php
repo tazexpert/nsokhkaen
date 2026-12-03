@@ -387,3 +387,18 @@ function person_first_name(string $full): string
     return preg_split('/\s+/u', $n)[0] ?: $full;
 }
 
+
+/**
+ * ชื่อบุคคลแบบลิงก์ → หน้าสรุปครุภัณฑ์รายบุคคล (equipment_person: ถือครอง + ยืมอยู่)
+ *   ลิงก์ได้เฉพาะผู้ดูแล หรือชื่อของตนเอง · ไม่มีรหัสผู้ใช้ = ข้อความธรรมดา · $text = ข้อความที่แสดง (ค่าเริ่มต้น = ชื่อ)
+ */
+function inv_person_link($uid, ?string $name, string $class = '', ?string $text = null): string
+{
+    $uid = (int)$uid;
+    $label = h($text ?? (string)$name);
+    $me = current_user();
+    if (!$uid || !($me && ((int)$me['id'] === $uid || user_can(INV_MODULE, 'admin')))) {
+        return $label;
+    }
+    return '<a href="equipment_person?u=' . $uid . '" class="person-link ' . h($class) . '" title="ดูครุภัณฑ์ที่ถือครอง/ยืมของ ' . h((string)$name) . '">' . $label . '</a>';
+}

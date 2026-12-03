@@ -41,20 +41,20 @@ require __DIR__ . '/header.php';
           <dt class="col-sm-4">ปีงบประมาณ / อายุ</dt><dd class="col-sm-8"><?= h($e['fiscal_year'] ?: '-') ?><?= $age !== null ? ' · ' . $age . ' ปี' : '' ?></dd>
           <dt class="col-sm-4">สภาพการใช้งาน</dt><dd class="col-sm-8"><?= eq_status_badge($e['status']) ?></dd>
           <?php if (eq_is_holding_type($e['type_name']) && !$loan): ?>
-          <dt class="col-sm-4">การถือครอง</dt><dd class="col-sm-8"><?= $e['assigned_name'] ? '<i class="bi bi-person-workspace text-success"></i> ' . h($e['assigned_name']) : '<span class="text-muted">ยังไม่ระบุผู้ถือครอง</span>' ?>
+          <dt class="col-sm-4">การถือครอง</dt><dd class="col-sm-8"><?= $e['assigned_name'] ? '<i class="bi bi-person-workspace text-success"></i> ' . inv_person_link($e['assigned_user_id'], $e['assigned_name']) : '<span class="text-muted">ยังไม่ระบุผู้ถือครอง</span>' ?>
             <div class="small text-muted">ครุภัณฑ์ประเภทนี้เป็นการถือครอง ไม่ใช่การยืม</div></dd>
           <?php else: ?>
           <dt class="col-sm-4">การยืม</dt><dd class="col-sm-8">
             <?php if ($loan): ?>
               <?= loan_status_badge($loan['status']) ?> <a href="loan_view?id=<?= (int)$loan['loan_id'] ?>">หนังสือ <?= h(loan_ref($loan)) ?></a>
-              — <?= h($loan['borrower_name']) ?><?= $loan['status'] === 'borrowed' ? ' (กำหนดคืน ' . h(thai_date($loan['due_date'])) . ')' : '' ?>
+              — <?= inv_person_link($loan['borrower_id'], $loan['borrower_name']) ?><?= $loan['status'] === 'borrowed' ? ' (กำหนดคืน ' . h(thai_date($loan['due_date'])) . ')' : '' ?>
             <?php elseif ($e['status'] === 'normal'): ?><span class="badge text-bg-success">ว่าง ให้ยืมได้</span>
             <?php else: ?><span class="text-muted">ให้ยืมไม่ได้ (<?= h(EQ_STATUS[$e['status']][0]) ?>)</span><?php endif; ?></dd>
-          <dt class="col-sm-4">ผู้ถือครอง</dt><dd class="col-sm-8"><?= h($e['assigned_name'] ?: '-') ?></dd>
+          <dt class="col-sm-4">ผู้ถือครอง</dt><dd class="col-sm-8"><?= $e['assigned_name'] ? inv_person_link($e['assigned_user_id'], $e['assigned_name']) : '-' ?></dd>
           <?php endif; ?>
           <dt class="col-sm-4">สถานที่เก็บ</dt><dd class="col-sm-8"><?= h($e['storage_location'] ?: '-') ?></dd>
           <dt class="col-sm-4">หมายเหตุ</dt><dd class="col-sm-8"><?= h($e['note'] ?: '-') ?></dd>
-          <dt class="col-sm-4 text-muted small">บันทึกโดย</dt><dd class="col-sm-8 text-muted small"><?= h($e['created_by_name'] ?: '-') ?> · แก้ไขล่าสุด <?= h(thai_date($e['updated_at'])) ?></dd>
+          <dt class="col-sm-4 text-muted small">บันทึกโดย</dt><dd class="col-sm-8 text-muted small"><?= $e['created_by_name'] ? inv_person_link($e['created_by'], $e['created_by_name']) : '-' ?> · แก้ไขล่าสุด <?= h(thai_date($e['updated_at'])) ?></dd>
         </dl>
       </div>
     </div>
@@ -77,7 +77,7 @@ require __DIR__ . '/header.php';
       <?php foreach ($history as $l): ?>
         <tr>
           <td><a href="loan_view?id=<?= (int)$l['id'] ?>"><?= h(loan_ref($l)) ?></a></td>
-          <td><?= h($l['borrower_name']) ?></td>
+          <td><?= inv_person_link($l['borrower_id'], $l['borrower_name']) ?></td>
           <td class="small"><?= h(thai_date($l['start_date'])) ?> – <?= h(thai_date($l['due_date'])) ?></td>
           <td><?= loan_status_badge($l['status']) ?></td>
           <td class="small"><?= $l['returned_at'] ? h(thai_date($l['returned_at'])) : '-' ?></td>

@@ -83,10 +83,10 @@ require __DIR__ . '/header.php';
     <div class="card mb-3">
       <div class="card-header d-flex align-items-center gap-2 flex-wrap"><strong>สถานะ</strong> <?= loan_status_badge($loan['status']) ?>
         <?php if ($overdue): ?><span class="badge text-bg-danger"><i class="bi bi-alarm"></i> เกินกำหนดคืน <?= (new DateTime($loan['due_date']))->diff(new DateTime('today'))->days ?> วัน</span><?php endif; ?>
-        <span class="ms-auto small text-muted">บันทึกโดย <?= h($loan['created_by_name']) ?> · <?= h(thai_date($loan['created_at'])) ?></span></div>
+        <span class="ms-auto small text-muted">บันทึกโดย <?= inv_person_link($loan['created_by'], $loan['created_by_name']) ?> · <?= h(thai_date($loan['created_at'])) ?></span></div>
       <div class="card-body">
         <dl class="row mb-0">
-          <dt class="col-sm-3">ผู้ยืม</dt><dd class="col-sm-9"><?= h($loan['borrower_name']) ?><?= $loan['borrower_position'] ? ' · ' . h($loan['borrower_position']) : '' ?></dd>
+          <dt class="col-sm-3">ผู้ยืม</dt><dd class="col-sm-9"><?= inv_person_link($loan['borrower_id'], $loan['borrower_name']) ?><?= $loan['borrower_position'] ? ' · ' . h($loan['borrower_position']) : '' ?></dd>
           <dt class="col-sm-3">หน่วยงาน / โทร</dt><dd class="col-sm-9"><?= h($loan['borrower_org'] ?: '-') ?> · <?= h($loan['borrower_phone'] ?: '-') ?></dd>
           <dt class="col-sm-3">เลขที่หนังสือ e-office</dt><dd class="col-sm-9"><?= h($loan['doc_no'] ?: '-') ?></dd>
           <?php if ($loan['purpose']): ?><dt class="col-sm-3">วัตถุประสงค์</dt><dd class="col-sm-9"><?= h($loan['purpose']) ?></dd><?php endif; ?>
@@ -95,7 +95,7 @@ require __DIR__ . '/header.php';
             <a href="loan_file?id=<?= $id ?>" target="_blank"><i class="bi <?= $isPdf ? 'bi-file-earmark-pdf text-danger' : 'bi-file-earmark-image' ?>"></i> <?= h($loan['file_name']) ?></a>
             · <a href="loan_file?id=<?= $id ?>&download=1" class="small">ดาวน์โหลด</a>
             </dd><?php endif; ?><!-- ไฟล์ใบยืมใช้ตรวจสอบตอนบันทึกเท่านั้น ไม่เก็บไฟล์ (มีเฉพาะรายการเดิม) -->
-          <?php if ($loan['returned_at']): ?><dt class="col-sm-3">รับคืน</dt><dd class="col-sm-9"><?= h(thai_date_full($loan['returned_at'])) ?> โดย <?= h($loan['receiver_name']) ?><?= $loan['return_note'] ? '<div class="small text-muted">' . h($loan['return_note']) . '</div>' : '' ?></dd><?php endif; ?>
+          <?php if ($loan['returned_at']): ?><dt class="col-sm-3">รับคืน</dt><dd class="col-sm-9"><?= h(thai_date_full($loan['returned_at'])) ?> โดย <?= inv_person_link($loan['receiver_id'], $loan['receiver_name']) ?><?= $loan['return_note'] ? '<div class="small text-muted">' . h($loan['return_note']) . '</div>' : '' ?></dd><?php endif; ?>
         </dl>
       </div>
     </div>
