@@ -133,7 +133,7 @@ p{margin:0}
 
 <div class="paper">
   <div class="head"><img src="<?= INV_URL ?>assets/img/garuda.png" class="garuda" alt=""><h1>บันทึกข้อความ</h1></div>
-  <div class="ln big"><b>ส่วนราชการ</b><span class="fill"><?= h(ORG_NAME) ?> <b style="font-size:16pt">โทรศัพท์</b> <?= $t($cfg['loan_org_phone']) ?> <b style="font-size:16pt">โทรสาร</b> <?= $t($cfg['loan_org_fax']) ?></span></div>
+  <div class="ln big"><b>ส่วนราชการ</b><span class="fill"><?= h(ORG_NAME) ?> โทรศัพท์ <?= $t($cfg['loan_org_phone']) ?> โทรสาร <?= $t($cfg['loan_org_fax']) ?></span></div>
   <div class="ln big"><b>ที่</b><span class="fill"><?= $t($loan['doc_no']) ?></span><b>วันที่</b><span class="fill"></span></div>
   <div class="ln big"><b>เรื่อง</b><span class="fill">ขออนุมัติยืมพัสดุ</span></div>
   <div class="ln" style="margin-top:2mm"><span>เรียน</span><span class="fill"><?= h($cfg['loan_to']) ?></span></div>
