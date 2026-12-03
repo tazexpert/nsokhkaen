@@ -74,7 +74,7 @@ require __DIR__ . '/header.php';
       <?php foreach ($g['loans'] as $i => $l): ?>
       <a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="who-card reveal-item<?= $l['over'] ? ' is-over' : '' ?>" style="--d:<?= min($i, 12) * 40 ?>ms"
          title="<?= h($l['asset'] . ($l['due'] ? ' · คืน ' . thai_date($l['due']) : '') . ($l['over'] ? ' (เกินกำหนด)' : '')) ?>">
-        <?= user_avatar(['photo' => $l['photo']], 44) ?>
+        <span class="who-photo"><?php if ($l['image']): ?><img src="<?= h(upload_url($l['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($g['icon']) ?>"></i><?php endif; ?></span>
         <span class="min-w-0"><span class="d-block fw-semibold text-truncate"><?= h($l['name']) ?></span>
           <span class="d-block small text-muted text-truncate"><?= h($l['model']) ?></span></span>
       </a>
@@ -117,6 +117,8 @@ require __DIR__ . '/header.php';
 .nav-sub-lbl{font-size:.8rem;color:#6c757d;margin-right:.35rem}
 .who-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem}
 .who-card{display:flex;gap:.7rem;align-items:center;padding:.6rem .75rem;color:inherit;text-decoration:none;border:1px solid var(--bs-border-color,#e5e7eb);border-radius:14px;background:var(--bs-body-bg,#fff)}
+.who-photo{flex:none;width:52px;height:52px;border-radius:12px;border:1px solid var(--bs-border-color,#dee2e6);background:#fff;display:grid;place-items:center;overflow:hidden;color:#adb5bd;font-size:1.5rem}
+.who-photo img{width:100%;height:100%;object-fit:contain;padding:3px}
 .who-card.is-over{border-color:#fca5a5;background:#fef2f2}
 .who-card:hover{color:inherit;border-color:var(--bs-primary)}
 @media print{.who-grid{grid-template-columns:repeat(3,1fr)}.who-card{break-inside:avoid}}
