@@ -77,7 +77,7 @@ function loan_ref(array $l): string
  */
 function active_loans_by_equipment(array $ids = []): array
 {
-    $sql = "SELECT li.equipment_id, l.id AS loan_id, l.loan_no, l.doc_no, l.status, l.borrower_name, l.due_date
+    $sql = "SELECT li.equipment_id, l.id AS loan_id, l.loan_no, l.doc_no, l.status, l.borrower_id, l.borrower_name, l.due_date
             FROM inv_loan_items li JOIN inv_loans l ON l.id = li.loan_id
             WHERE li.equipment_id IS NOT NULL AND l.status = 'borrowed'";
     if ($ids) {
@@ -139,64 +139,90 @@ function eq_type_icon(?string $t): string
 }
 
 /**
- * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group) — 1 การ์ดต่อประเภทครุภัณฑ์ (ทุกประเภท)
+ * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group)
+ *   level 'type'  : 1 การ์ดต่อประเภทครุภัณฑ์ (ทุกประเภท)
+ *   level 'model' : แท็บเล็ตแยกตามรุ่น (ยี่ห้อ + รุ่น) — เน้นว่าแต่ละเครื่องอยู่กับใคร
  *   ประเภทถือครอง (eq_is_holding_type): "ถือครอง" = มีผู้ถือครอง หรือ มีผู้ยืม · ประเภทอื่น: "ยืมอยู่" = มีผู้ยืม
- *   คืน [index => ['label', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other', 'loans', 'image']]
- *     models[ชื่อรุ่น] = ['total', 'borrowed', 'available', 'other', 'fy', 'image'] · loans = รายชื่อผู้ยืม/ผู้ถือครอง · image = รูปตัวแทนประเภท
+ *   คืน [index => ['label', 'level', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other',
+ *                  'loans', 'free', 'image', 'fy']]
+ *     models[ชื่อรุ่น] = ['total', 'borrowed', 'available', 'other', 'fy', 'image']
+ *     loans = ผู้ยืม/ผู้ถือครอง ['name', 'user_id', 'photo', 'ref', 'loan_id', 'due', 'over', 'asset', 'equipment_id', 'model', 'image']
+ *     free  = เครื่องว่าง ['asset', 'equipment_id', 'model', 'image']
  */
 function eq_loan_groups(?array $activeLoans = null): array
 {
     $activeLoans ??= active_loans_by_equipment();
-    $groups = [];
+    $photos = db()->query("SELECT id, photo FROM core_users WHERE photo IS NOT NULL AND photo <> ''")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $blank = fn(array $x) => $x + ['models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0,
+                                    'loans' => [], 'free' => [], 'image' => null, 'imgs' => [], 'fy' => 0];
+    $types = [];
     foreach (equipment_types() as $tid => $name) {
         $hold = eq_is_holding_type($name);
-        $groups[(int)$tid] = ['label' => $name, 'type_id' => (int)$tid, 'hold' => $hold, 'verb' => $hold ? 'ถือครอง' : 'ยืมอยู่',
-            'icon' => eq_type_icon($name), 'filter' => ['type' => (int)$tid] + ($hold ? ['hold' => 1] : []),
-            'models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'loans' => [], 'image' => null, 'imgs' => []];
+        $types[(int)$tid] = $blank(['label' => $name, 'level' => 'type', 'type_id' => (int)$tid, 'hold' => $hold, 'verb' => $hold ? 'ถือครอง' : 'ยืมอยู่',
+            'icon' => eq_type_icon($name), 'filter' => ['type' => (int)$tid] + ($hold ? ['hold' => 1] : [])]);
     }
+    $models = [];                                            // แท็บเล็ตแยกตามรุ่น
     $today = date('Y-m-d');
-    foreach (db()->query('SELECT e.id, e.type_id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, e.image_path, u.full_name AS assigned_name
-        FROM inv_equipment e LEFT JOIN core_users u ON u.id = e.assigned_user_id ORDER BY e.asset_no') as $r) {
-        if (!isset($groups[(int)$r['type_id']])) {
-            continue;
-        }
-        $g = &$groups[(int)$r['type_id']];
-        $mdl = eq_model_name($r);
+    $add = function (array &$g, array $r, string $mdl, ?array $loan) use ($today, $photos) {
         $md = &$g['models'][$mdl];
         $md ??= ['total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'fy' => 0, 'image' => null];
         $md['fy'] = max($md['fy'], (int)$r['fiscal_year']);
+        $g['fy'] = max($g['fy'], (int)$r['fiscal_year']);
         if ($r['image_path']) {
             $md['image'] ??= $r['image_path'];
             $g['imgs'][$r['image_path']] = ($g['imgs'][$r['image_path']] ?? 0) + 1;
         }
         $g['total']++;
         $md['total']++;
-        $loan = $activeLoans[(int)$r['id']] ?? null;
+        $base = ['asset' => $r['asset_no'] ?: '-', 'equipment_id' => (int)$r['id'], 'model' => $mdl, 'image' => $r['image_path']];
         if ($loan) {
             $k = 'borrowed';
-            $g['loans'][] = ['name' => $loan['borrower_name'], 'ref' => loan_ref($loan), 'loan_id' => (int)$loan['loan_id'],
-                             'due' => $loan['due_date'], 'over' => $loan['due_date'] < $today, 'asset' => $r['asset_no'] ?: '-',
-                             'equipment_id' => (int)$r['id'], 'model' => $mdl, 'image' => $r['image_path']];
+            $uid = (int)$loan['borrower_id'];
+            $g['loans'][] = $base + ['name' => $loan['borrower_name'], 'user_id' => $uid, 'photo' => $photos[$uid] ?? null, 'ref' => loan_ref($loan),
+                                     'loan_id' => (int)$loan['loan_id'], 'due' => $loan['due_date'], 'over' => $loan['due_date'] < $today];
         } elseif ($g['hold'] && $r['assigned_name']) {
             $k = 'borrowed';
-            $g['loans'][] = ['name' => $r['assigned_name'], 'ref' => '', 'loan_id' => 0, 'due' => '', 'over' => false,
-                             'asset' => $r['asset_no'] ?: '-', 'equipment_id' => (int)$r['id'], 'model' => $mdl, 'image' => $r['image_path']];
+            $uid = (int)$r['assigned_user_id'];
+            $g['loans'][] = $base + ['name' => $r['assigned_name'], 'user_id' => $uid, 'photo' => $photos[$uid] ?? null, 'ref' => '',
+                                     'loan_id' => 0, 'due' => '', 'over' => false];
         } else {
             $k = $r['status'] === 'normal' ? 'available' : 'other';
+            if ($k === 'available') {
+                $g['free'][] = $base;
+            }
         }
         $g[$k]++;
         $md[$k]++;
-        unset($g, $md);
+    };
+    foreach (db()->query('SELECT e.id, e.type_id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, e.image_path, e.assigned_user_id,
+            u.full_name AS assigned_name, t.name AS type_name
+        FROM inv_equipment e LEFT JOIN core_users u ON u.id = e.assigned_user_id LEFT JOIN inv_equipment_types t ON t.id = e.type_id
+        ORDER BY e.asset_no') as $r) {
+        $tid = (int)$r['type_id'];
+        if (!isset($types[$tid])) {
+            continue;
+        }
+        $mdl = eq_model_name($r);
+        $loan = $activeLoans[(int)$r['id']] ?? null;
+        $add($types[$tid], $r, $mdl, $loan);
+        if (preg_match('/tablet|แท็บเล็ต/iu', (string)$r['type_name'])) {
+            $mk = mb_strtolower($mdl);
+            $models[$mk] ??= $blank(['label' => $mdl, 'level' => 'model', 'type_id' => $tid, 'hold' => $types[$tid]['hold'],
+                'verb' => $types[$tid]['verb'], 'icon' => 'bi-tablet', 'filter' => ['type' => $tid, 'model' => $mdl]]);
+            $add($models[$mk], $r, $mdl, $loan);
+        }
     }
-    foreach ($groups as &$g) {
-        arsort($g['imgs']);                                  // รูปตัวแทนประเภท = รูปที่ใช้มากที่สุด
+    uasort($models, fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);   // รุ่นใหม่ก่อน
+    $out = array_merge(array_values($types), array_values($models));
+    foreach ($out as &$g) {
+        arsort($g['imgs']);                                  // รูปตัวแทน = รูปที่ใช้มากที่สุด
         $g['image'] = array_key_first($g['imgs']);
-        uasort($g['models'], fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);   // รุ่นใหม่ก่อน
-        // ผู้ยืม: ใกล้ครบกำหนดก่อน (ผู้ถือครองไม่มีกำหนดคืน → ท้ายสุด เรียงตามชื่อ)
+        uasort($g['models'], fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);
+        // ผู้ยืม: เกินกำหนด/ใกล้ครบกำหนดก่อน (ผู้ถือครองไม่มีกำหนดคืน → ท้ายสุด เรียงตามชื่อ)
         usort($g['loans'], fn($a, $b) => [$a['due'] === '', $a['due'], $a['name']] <=> [$b['due'] === '', $b['due'], $b['name']]);
     }
     unset($g);
-    return array_values($groups);
+    return $out;
 }
 
 /** ชื่อรุ่นสำหรับสรุป "ยี่ห้อ รุ่น" (ว่าง = "(ไม่ระบุรุ่น)") — ใช้ตัวกรอง model ในหน้าครุภัณฑ์ด้วย */
