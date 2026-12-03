@@ -101,7 +101,7 @@ p{margin:0}
 .just u{text-decoration:underline}
 /* ลงชื่อ */
 .sg{width:76mm}
-.sg .fill{white-space:nowrap;overflow:visible}   /* ไม่ตัดบรรทัด — ถ้ายาวเกินช่อง สคริปต์ท้ายหน้าย่อตัวอักษรให้พอดี */
+.sg .fill{white-space:nowrap;overflow:visible}   /* ไม่ตัดบรรทัด ไม่ย่อตัวอักษร (16pt) — ยาวเกินช่องให้ล้นขอบขวาได้ */
 .sg-l .lb{flex:none}
 .sg-more{padding-left:14mm}
 .sg-more .fill{text-align:center}   /* ตำแหน่งบรรทัดที่ 2 เป็นต้นไป จัดกึ่งกลางใต้บรรทัดแรก */
@@ -191,19 +191,14 @@ p{margin:0}
   <img src="<?= INV_URL ?>assets/img/nso-footer.png" class="foot" alt="">   <?php /* <img> ไม่ใช่ background — พิมพ์ออกแม้ไม่เปิด "กราฟิกพื้นหลัง" */ ?>
 </div>
 <script>
-// จัดให้พอดีหน้า: (1) ช่องลงชื่อ/ตำแหน่งที่ยาวเกินช่อง ย่อตัวอักษรทีละน้อย (ไม่ต่ำกว่า 12pt)
-// (2) ถ้าเนื้อหาเกินแผ่น A4 ลดระยะห่างก่อนแถวลงชื่อ (ผู้ให้ยืม | ผู้อนุมัติ)
+// จัดให้พอดีหน้า: ถ้าเนื้อหาเกินแผ่น A4 ลดระยะห่างก่อนแถวลงชื่อ (ผู้ให้ยืม | ผู้อนุมัติ)
 function fitPage() {
-  document.querySelectorAll('.sg .fill').forEach(function (f) {
-    var pt = 16;
-    while (f.scrollWidth > f.clientWidth + 1 && pt > 12) { pt -= 0.5; f.style.fontSize = pt + 'pt'; }
-  });
   document.querySelectorAll('.paper').forEach(function (pg) {
     var st = pg.querySelector('.sign-two'), mm = 10.5;
     while (st && pg.scrollHeight > pg.clientHeight + 1 && mm > 2) { mm -= 0.5; st.style.marginTop = mm + 'mm'; }
   });
 }
-// วัดหลังโหลดฟอนต์ Sarabun เสร็จ (ถ้าวัดก่อน ฟอนต์สำรองกว้างกว่า → ย่อเกินจำเป็น)
+// วัดหลังโหลดฟอนต์ Sarabun เสร็จ (ฟอนต์สำรองกว้างกว่า → วัดคลาด)
 (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fitPage);
 </script>
 </body>
