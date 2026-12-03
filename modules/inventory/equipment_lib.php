@@ -402,3 +402,54 @@ function inv_person_link($uid, ?string $name, string $class = '', ?string $text 
     }
     return '<a href="equipment_person?u=' . $uid . '" class="person-link ' . h($class) . '" title="ดูครุภัณฑ์ที่ถือครอง/ยืมของ ' . h((string)$name) . '">' . $label . '</a>';
 }
+
+/**
+ * อุปกรณ์เสริมที่แนะนำในใบยืม (เลือกหลังเลือกครุภัณฑ์) — ตามรายการที่ยืมคู่กันจริงในใบยืมที่ผ่านมา
+ *   [['type' => regex ประเภท, 'model' => regex รุ่น|null, 'name', 'brand' => ยี่ห้อคงที่|null (null = ยี่ห้อของเครื่อง)]]
+ */
+function loan_accessory_catalog(): array
+{
+    $tab = '/แท็บเล็ต|tablet/iu';
+    $nb = '/โน้ตบุ๊ค|โน๊ตบุ๊ค|notebook|laptop/iu';
+    $any = '/.*/u';
+    return [
+        ['type' => $tab, 'model' => null, 'name' => 'ปลั๊กเสียบชาร์จ', 'brand' => null],
+        ['type' => $tab, 'model' => null, 'name' => 'สายชาร์จ USB', 'brand' => null],
+        ['type' => $tab, 'model' => null, 'name' => 'Case/กระเป๋าใส่อุปกรณ์', 'brand' => null],
+        ['type' => $tab, 'model' => null, 'name' => 'วัสดุห่อหุ้ม (Cover Case)', 'brand' => null],
+        ['type' => $tab, 'model' => '/tab4|tb-8504/iu', 'name' => 'Power Bank', 'brand' => 'Lenovo PA10400'],
+        ['type' => $tab, 'model' => '/tab4|tb-8504/iu', 'name' => 'ปลั๊กเสียบชาร์จ Power Bank', 'brand' => 'Lenovo PA10400'],
+        ['type' => $tab, 'model' => '/tab\s*s9|sm-x71/iu', 'name' => 'S-Pen', 'brand' => null],
+        ['type' => $tab, 'model' => null, 'name' => 'ซิมการ์ด', 'brand' => ''],
+        ['type' => $tab, 'model' => null, 'name' => 'คู่มือการใช้งาน', 'brand' => null],
+        ['type' => $nb, 'model' => null, 'name' => 'Adapter พร้อมสายไฟ AC', 'brand' => null],
+        ['type' => $nb, 'model' => null, 'name' => 'Mouse / แผ่นรองเมาส์', 'brand' => null],
+        ['type' => $nb, 'model' => null, 'name' => 'กระเป๋าใส่ Notebook', 'brand' => null],
+        ['type' => $nb, 'model' => null, 'name' => 'ชุดโปรแกรมระบบปฏิบัติการ', 'brand' => 'Microsoft (Windows 11 Pro)'],
+        ['type' => $nb, 'model' => null, 'name' => 'ชุดโปรแกรมสำนักงาน', 'brand' => 'Thai WPS (WPS Office for Business)'],
+        ['type' => $nb, 'model' => null, 'name' => 'คู่มือการใช้งาน', 'brand' => null],
+        ['type' => $any, 'model' => null, 'name' => 'ปลั๊กเสียบชาร์จ', 'brand' => null],
+        ['type' => $any, 'model' => null, 'name' => 'คู่มือการใช้งาน', 'brand' => null],
+    ];
+}
+
+/**
+ * อุปกรณ์เสริมแนะนำของครุภัณฑ์ 1 ชิ้น (ตามประเภท/รุ่น จาก loan_accessory_catalog) — คืน [['name', 'brand']] ไม่ซ้ำชื่อ
+ */
+function loan_accessory_suggest(string $type, string $brand, string $model): array
+{
+    $key = fn(string $s) => mb_strtolower(preg_replace('/[\s\/\-()]+/u', '', $s));
+    $out = [];
+    $isSpecific = false;
+    foreach (loan_accessory_catalog() as $c) {
+        if ($c['type'] === '/.*/u' && $isSpecific) {
+            break;                                           // รายการทั่วไป ใช้เฉพาะประเภทที่ไม่มีรายการเฉพาะ
+        }
+        if (!preg_match($c['type'], $type) || ($c['model'] && !preg_match($c['model'], $brand . ' ' . $model))) {
+            continue;
+        }
+        $isSpecific = $isSpecific || $c['type'] !== '/.*/u';
+        $out[$key($c['name'])] ??= ['name' => $c['name'], 'brand' => $c['brand'] ?? $brand];
+    }
+    return array_values($out);
+}

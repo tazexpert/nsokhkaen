@@ -164,7 +164,9 @@ foreach ($pdo->query("SELECT e.id, e.asset_no, e.brand, e.model, e.serial_number
     }
     $choices[] = ['id' => $eid, 'asset_no' => $e['asset_no'] ?? '', 'type' => $e['type_name'] ?? '',
                   'label' => trim($e['brand'] . ' ' . $e['model']), 'serial' => $e['serial_number'] ?? '', 'fy' => $e['fiscal_year'],
-                  'img' => $e['image_path'] ? upload_url($e['image_path']) : '', 'icon' => eq_type_icon($e['type_name'])];
+                  'img' => $e['image_path'] ? upload_url($e['image_path']) : '', 'icon' => eq_type_icon($e['type_name']),
+                  // อุปกรณ์เสริมแนะนำ (เลือกเพิ่มลงใบยืมหลังเลือกครุภัณฑ์)
+                  'acc' => loan_accessory_suggest((string)$e['type_name'], (string)$e['brand'], (string)$e['model'])];
 }
 $users = array_values(sort_staff($pdo->query('SELECT id, username, sort_order, full_name, position, phone FROM core_users WHERE is_active = 1 OR id = ' . (int)$loan['borrower_id'])->fetchAll()));   // เรียงตามลำดับตำแหน่ง
 
@@ -219,6 +221,8 @@ require __DIR__ . '/header.php';
       </div>
       <div class="card-header border-top"><strong>รายการที่เลือก</strong> <span class="badge text-bg-primary" id="pickCount">0</span></div>
       <ul class="list-group list-group-flush" id="pickedList"></ul>
+      <div class="card-header border-top"><strong><i class="bi bi-plug"></i> อุปกรณ์เสริม</strong> <span class="small text-muted">คลิกเพื่อเพิ่มลงใบยืม · คลิกอีกครั้งเพื่อนำออก</span></div>
+      <div class="card-body" id="accBox"></div>
     </div>
   </div>
 
@@ -232,6 +236,14 @@ require __DIR__ . '/header.php';
 .eq-pick .opt{display:flex;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid #f1f4f8;cursor:pointer}
 .eq-pick .opt:hover,.eq-pick .opt.first{background:#f5f8fc}
 .eq-pick mark{padding:0;background:#fff3a3}
+.acc-grp+.acc-grp{margin-top:.75rem;padding-top:.75rem;border-top:1px dashed var(--bs-border-color,#e5e7eb)}
+.acc-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;font-size:.9rem}
+.acc-chips{display:flex;flex-wrap:wrap;gap:.35rem}
+.acc-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.25rem .7rem;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:.88rem;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.acc-chip:hover{border-color:var(--bs-primary);color:var(--bs-primary)}
+.acc-chip.on{background:var(--bs-primary);border-color:var(--bs-primary);color:#fff}
+.acc-chip .acc-b{opacity:.7;font-size:.8em}
+@media (prefers-reduced-motion:reduce){.acc-chip{transition:none}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script>
@@ -266,7 +278,50 @@ require __DIR__ . '/header.php';
         <button type="button" class="btn btn-sm btn-light ms-auto" data-unacc="${i}" title="นำออก"><i class="bi bi-x-lg"></i></button></li>`).join('')
       || '<li class="list-group-item text-muted small">ยังไม่ได้เลือก</li>';
     document.getElementById('pickCount').textContent = picked.length + accs.length;
+    renderAcc();
   }
+  // ---- อุปกรณ์เสริม: แนะนำตามครุภัณฑ์ที่เลือก (รวมตามรุ่น · จำนวน = จำนวนเครื่องรุ่นนั้น) ----
+  const accBox = document.getElementById('accBox');
+  const accKey = a => (a.name + '|' + (a.brand || '')).toLowerCase();
+  let accGroups = [];
+  function renderAcc() {
+    const byModel = new Map();
+    picked.map(id => items.find(e => e.id === id)).filter(Boolean).forEach(e => {
+      const k = (e.type + '|' + e.label).toLowerCase();
+      if (!byModel.has(k)) byModel.set(k, { e, n: 0 });
+      byModel.get(k).n++;
+    });
+    accGroups = [...byModel.values()].filter(g => g.e.acc && g.e.acc.length);
+    const has = new Set(accs.map(accKey));
+    accBox.innerHTML = accGroups.map((g, gi) => `<div class="acc-grp">
+        <div class="acc-head">${g.e.img ? `<span class="eq-thumb" style="width:30px;height:30px;cursor:inherit"><img src="${esc(g.e.img)}" alt=""></span>` : `<i class="bi ${esc(g.e.icon)} text-muted"></i>`}
+          <span class="fw-semibold">${esc(g.e.label || g.e.type)}</span>${g.n > 1 ? ` <span class="badge text-bg-light border">${g.n} เครื่อง</span>` : ''}</div>
+        <div class="acc-chips">${g.e.acc.map((a, ai) => { const on = has.has(accKey(a));
+          return `<button type="button" class="acc-chip${on ? ' on' : ''}" data-g="${gi}" data-a="${ai}" aria-pressed="${on}">
+            <i class="bi ${on ? 'bi-check-lg' : 'bi-plus-lg'}"></i>${esc(a.name)}${a.brand ? ` <span class="acc-b">${esc(a.brand)}</span>` : ''}</button>`; }).join('')}</div></div>`).join('')
+      + `<div class="input-group input-group-sm mt-3"><span class="input-group-text">อื่น ๆ</span>
+          <input type="text" class="form-control" id="accOther" placeholder="ชื่ออุปกรณ์ที่ไม่มีในรายการ เช่น สาย HDMI">
+          <input type="text" class="form-control" id="accOtherBrand" placeholder="ยี่ห้อ (ไม่บังคับ)" style="max-width:160px">
+          <input type="number" class="form-control" id="accOtherQty" value="1" min="1" style="max-width:70px" title="จำนวน">
+          <button type="button" class="btn btn-outline-primary" id="accOtherAdd"><i class="bi bi-plus-lg"></i> เพิ่ม</button></div>`
+      + (accGroups.length ? '' : '<div class="small text-muted mt-2">เลือกครุภัณฑ์ก่อน ระบบจะแสดงอุปกรณ์เสริมที่ยืมคู่กันให้เลือก</div>');
+  }
+  accBox.addEventListener('click', ev => {
+    const c = ev.target.closest('.acc-chip');
+    if (c) {
+      const g = accGroups[+c.dataset.g], a = g.e.acc[+c.dataset.a], i = accs.findIndex(x => accKey(x) === accKey(a));
+      if (i >= 0) accs.splice(i, 1); else accs.push({ name: a.name, brand: a.brand || '', serial: '', asset: '', qty: g.n });
+      render();
+      return;
+    }
+    if (ev.target.closest('#accOtherAdd')) {
+      const nm = document.getElementById('accOther').value.trim();
+      if (!nm) { document.getElementById('accOther').focus(); return; }
+      accs.push({ name: nm, brand: document.getElementById('accOtherBrand').value.trim(), serial: '', asset: '', qty: Math.max(1, +document.getElementById('accOtherQty').value || 1) });
+      render();
+    }
+  });
+  accBox.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.closest('.input-group')) { ev.preventDefault(); document.getElementById('accOtherAdd').click(); } });
   const add = id => { if (!picked.includes(id)) picked.push(id); search.value = ''; render(); search.focus(); };
   box.addEventListener('click', ev => { const o = ev.target.closest('.opt'); if (o) add(+o.dataset.id); });
   list.addEventListener('click', ev => {
