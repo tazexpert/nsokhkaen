@@ -95,7 +95,10 @@ $rows = array_values(array_filter($st->fetchAll(), function ($e) use ($fLoan, $f
     };
 }));
 $view = ($_GET['view'] ?? '') === 'grid' ? 'grid' : 'table';   // มุมมองรายการ: ตาราง / รูปภาพ
-$filterQs = http_build_query(array_filter(['q' => $q, 'type' => $fType ?: null, 'status' => $fStatus, 'loan' => $fLoan, 'model' => $fModel, 'hold' => $fHold ? 1 : null]));
+$hasFilter = $q !== '' || $fType || $fStatus !== '' || $fLoan !== '' || $fModel !== '';
+// ตารางครุภัณฑ์ทั้งหมด: ซ่อนไว้จนกว่าจะคลิก "แสดงรายการ" (all=1) หรือมีตัวกรอง (เช่น คลิกตัวเลขในสรุป)
+$showList = $hasFilter || !empty($_GET['all']) || $view === 'grid';
+$filterQs = http_build_query(array_filter(['all' => $showList && !$hasFilter ? 1 : null, 'q' => $q, 'type' => $fType ?: null, 'status' => $fStatus, 'loan' => $fLoan, 'model' => $fModel, 'hold' => $fHold ? 1 : null]));
 
 $pageActions = ($isAdmin ? '<a href="loan_form" class="btn btn-success"><i class="bi bi-box-arrow-up-right"></i> บันทึกการยืม</a>'
         . '<a href="equipment_form" class="btn btn-primary"><i class="bi bi-plus-lg"></i> เพิ่มครุภัณฑ์</a>'
@@ -222,7 +225,12 @@ require __DIR__ . '/header.php';
   </div>
 </div>
 
-<?php if ($isAdmin): /* ตารางครุภัณฑ์: เฉพาะผู้ดูแล */ ?>
+<?php if ($isAdmin && !$showList): /* ยังไม่คลิกดูรายการ → แสดงปุ่มแทนตาราง */ ?>
+<div class="card" id="list"><div class="card-body text-center py-4">
+  <a href="equipment?all=1#list" class="btn btn-primary btn-lg"><i class="bi bi-list-ul"></i> แสดงรายการครุภัณฑ์ทั้งหมด (<?= number_format(count($rows)) ?> รายการ)</a>
+  <div class="small text-muted mt-2">หรือคลิกตัวเลขในตารางสรุปด้านบนเพื่อดูเฉพาะกลุ่ม</div>
+</div></div>
+<?php elseif ($isAdmin): /* ตารางครุภัณฑ์: เฉพาะผู้ดูแล */ ?>
 <div class="card" id="list">
   <div class="card-header no-print">
     <form class="row g-2 align-items-center" action="equipment#list">
@@ -245,8 +253,10 @@ require __DIR__ . '/header.php';
       <?php if ($fModel !== ''): ?><div class="col-auto"><input type="hidden" name="model" value="<?= h($fModel) ?>">
         <span class="badge text-bg-info fw-normal">รุ่น: <?= h($fModel) ?></span></div><?php endif; ?>
       <div class="col-auto"><button class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
-        <?php if ($filterQs): ?><a href="equipment#list" class="btn btn-link">ล้างตัวกรอง</a><?php endif; ?></div>
+        <?php if ($hasFilter): ?><a href="equipment?all=1#list" class="btn btn-link">ล้างตัวกรอง</a><?php endif; ?>
+        <a href="equipment" class="btn btn-link text-muted">ซ่อนรายการ</a></div>
       <?php if ($view === 'grid'): ?><input type="hidden" name="view" value="grid"><?php endif; ?>
+      <input type="hidden" name="all" value="1">
       <div class="col-auto ms-auto d-flex gap-2">
         <div class="btn-group" role="group" aria-label="มุมมอง">
           <a href="equipment?<?= h($filterQs) ?>#list" class="btn btn-outline-secondary<?= $view === 'table' ? ' active' : '' ?>" title="มุมมองตาราง"><i class="bi bi-list-ul"></i></a>
