@@ -148,8 +148,9 @@ require __DIR__ . '/header.php';
 $mcI = 0;
 foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
 <?php $secColor = $tileColors[array_key_first(array_filter($models, fn($x) => $x['level'] === 'type' && $x['type_id'] === $secTid)) % 6][0];   // สีเดียวกับการ์ดประเภทด้านบน ?>
+<div class="tm-sec mb-3" style="--sc:<?= $secColor ?>">   <?php /* การ์ดครอบแต่ละประเภท (สีตามประเภท) */ ?>
 <div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0 fw-bold" style="color:<?= $secColor ?>"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?>"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
-<div class="row g-3 mb-4" data-reveal>
+<div class="row g-3" data-reveal>
   <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
     <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>" style="--mc:<?= $mcColors[$mcI++ % count($mcColors)] ?>">
@@ -167,8 +168,12 @@ foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace(
   </div>
   <?php endforeach; ?>
 </div>
+</div>
 <?php endforeach; ?>
 <style>
+.tm-sec{background:#fff;border:1px solid color-mix(in srgb,var(--sc) 35%,#fff);border-top:4px solid var(--sc);border-radius:16px;padding:.85rem 1rem 1rem;
+  box-shadow:0 4px 14px color-mix(in srgb,var(--sc) 12%,transparent)}
+@media print{.tm-sec{box-shadow:none;break-inside:avoid}}
 .tm-card{--mc:#2563eb;height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem .7rem .9rem;border-radius:14px;
   background:linear-gradient(135deg,color-mix(in srgb,var(--mc) 14%,#fff),color-mix(in srgb,var(--mc) 5%,#fff));
   border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);border-left:6px solid var(--mc);
