@@ -61,8 +61,9 @@ require __DIR__ . '/header.php';
   </div>
   <div class="col-lg-5">
     <div class="card h-100"><div class="card-body d-flex align-items-center justify-content-center text-center">
-      <?php if ($e['image_path']): ?><img src="<?= h(upload_url($e['image_path'])) ?>" class="img-fluid rounded" alt="">
-      <?php else: ?><div class="text-muted py-5"><i class="bi bi-laptop display-4 d-block"></i>ไม่มีรูปภาพ</div><?php endif; ?>
+      <?php if ($e['image_path']): ?><button type="button" class="eq-photo-main" data-photo="<?= h(upload_url($e['image_path'])) ?>" data-caption="<?= h(trim(($e['asset_no'] ? $e['asset_no'] . ' · ' : '') . eq_model_name($e))) ?>" title="คลิกดูรูปใหญ่">
+          <img src="<?= h(upload_url($e['image_path'])) ?>" class="img-fluid rounded" alt="<?= h(eq_model_name($e)) ?>"></button>
+      <?php else: ?><div class="text-muted py-5"><i class="bi <?= eq_type_icon($e['type_name']) ?> display-4 d-block"></i>ไม่มีรูปภาพ<?php if ($isAdmin): ?><div><a href="equipment_form?id=<?= $id ?>" class="small">เพิ่มรูป</a></div><?php endif; ?></div><?php endif; ?>
     </div></div>
   </div>
 </div>

@@ -7,3 +7,44 @@
 .eq-table .eq-person { min-width: 150px; }
 .eq-table td:last-child { min-width: 140px; }
 @media print { .eq-table a { color: #000; text-decoration: none; } }
+
+/* รูปครุภัณฑ์ (eq_thumb) */
+.eq-thumb { flex: none; display: inline-grid; place-items: center; padding: 0; overflow: hidden; vertical-align: middle;
+  border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 10px; background: #fff; cursor: zoom-in; }
+.eq-thumb img { width: 100%; height: 100%; object-fit: contain; transition: transform .2s; }
+.eq-thumb:hover img, .eq-thumb:focus-visible img { transform: scale(1.08); }
+.eq-thumb-empty { cursor: default; color: #adb5bd; background: var(--bs-tertiary-bg, #f8f9fa); }
+.eq-lightbox { position: fixed; inset: 0; z-index: 2000; display: none; align-items: center; justify-content: center; gap: .5rem;
+  padding: 1rem; background: rgba(15, 23, 42, .85); backdrop-filter: blur(3px); }
+.eq-lightbox.open { display: flex; animation: eqLbIn .18s ease-out; }
+.eq-lightbox figure { margin: 0; text-align: center; max-width: min(92vw, 900px); }
+.eq-lightbox img { max-width: 100%; max-height: 80vh; border-radius: 12px; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.eq-lightbox figcaption { color: #fff; margin-top: .6rem; font-size: .95rem; }
+.eq-lb-close, .eq-lb-nav { border: 0; color: #fff; background: rgba(255,255,255,.15); border-radius: 50%; width: 44px; height: 44px; flex: none; }
+.eq-lb-close { position: absolute; top: 1rem; right: 1rem; }
+.eq-lb-close:hover, .eq-lb-nav:hover { background: rgba(255,255,255,.3); }
+@keyframes eqLbIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .eq-lightbox.open { animation: none; } .eq-thumb img { transition: none; } }
+@media print { .eq-thumb { border-color: #ccc; cursor: default; } .eq-lightbox { display: none !important; } }
+
+/* รูปซ้อนกัน (รายการยืม) */
+.eq-stack { display: inline-flex; flex: none; }
+.eq-stack .eq-thumb { box-shadow: 0 0 0 2px var(--bs-body-bg, #fff); }
+.eq-stack .eq-thumb + .eq-thumb { margin-left: -12px; }
+
+/* รูปหลักหน้ารายละเอียดครุภัณฑ์ */
+.eq-photo-main { border: 0; padding: 0; background: none; cursor: zoom-in; }
+.eq-photo-main img { max-height: 380px; object-fit: contain; }
+
+/* มุมมองรูปภาพ (การ์ด) ในหน้ารายการครุภัณฑ์ */
+.eq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem; padding: 1rem; }
+.eq-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 14px;
+  overflow: hidden; background: var(--bs-body-bg, #fff); transition: box-shadow .15s, transform .15s; }
+.eq-card:hover { box-shadow: 0 8px 22px rgba(0,0,0,.08); transform: translateY(-2px); }
+.eq-card .eq-thumb { width: 100% !important; height: 150px !important; border: 0; border-radius: 0; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+.eq-card .eq-thumb img { padding: .5rem; }
+.eq-card .eq-card-body { padding: .6rem .75rem .75rem; font-size: .875rem; display: flex; flex-direction: column; gap: .2rem; flex: 1; }
+.eq-card .eq-card-check { position: absolute; top: .5rem; left: .5rem; z-index: 1; }
+.eq-card .eq-card-status { position: absolute; top: .5rem; right: .5rem; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .eq-card { transition: none; } .eq-card:hover { transform: none; } }
+@media print { .eq-grid { grid-template-columns: repeat(4, 1fr); } .eq-card { break-inside: avoid; box-shadow: none; transform: none; } }

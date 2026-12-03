@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ครุภัณฑ์ที่ยืมได้: สภาพปกติและไม่ได้ถูกยืมอยู่ (+ รายการเดิมของใบนี้)
 $busy = active_loans_by_equipment();
 $choices = [];
-foreach ($pdo->query("SELECT e.id, e.asset_no, e.brand, e.model, e.serial_number, e.fiscal_year, e.status, t.name AS type_name
+foreach ($pdo->query("SELECT e.id, e.asset_no, e.brand, e.model, e.serial_number, e.fiscal_year, e.status, e.image_path, t.name AS type_name
     FROM inv_equipment e LEFT JOIN inv_equipment_types t ON t.id = e.type_id
     ORDER BY e.asset_no IS NULL, e.asset_no, e.id") as $e) {
     $eid = (int)$e['id'];
@@ -163,7 +163,8 @@ foreach ($pdo->query("SELECT e.id, e.asset_no, e.brand, e.model, e.serial_number
         continue;
     }
     $choices[] = ['id' => $eid, 'asset_no' => $e['asset_no'] ?? '', 'type' => $e['type_name'] ?? '',
-                  'label' => trim($e['brand'] . ' ' . $e['model']), 'serial' => $e['serial_number'] ?? '', 'fy' => $e['fiscal_year']];
+                  'label' => trim($e['brand'] . ' ' . $e['model']), 'serial' => $e['serial_number'] ?? '', 'fy' => $e['fiscal_year'],
+                  'img' => $e['image_path'] ? upload_url($e['image_path']) : '', 'icon' => eq_type_icon($e['type_name'])];
 }
 $users = array_values(sort_staff($pdo->query('SELECT id, username, sort_order, full_name, position, phone FROM core_users WHERE is_active = 1 OR id = ' . (int)$loan['borrower_id'])->fetchAll()));   // เรียงตามลำดับตำแหน่ง
 
@@ -247,13 +248,16 @@ require __DIR__ . '/header.php';
   function render() {
     const q = search.value.trim(), nq = norm(q);
     matches = items.filter(e => !picked.includes(e.id) && (!nq || norm(e.asset_no).includes(nq) || norm(e.label + e.type + e.serial).includes(nq))).slice(0, 100);
-    box.innerHTML = matches.map((e, i) => `<div class="opt${i === 0 && q ? ' first' : ''}" data-id="${e.id}"><i class="bi bi-plus-circle text-primary"></i>
+    // รูปครุภัณฑ์ (ไม่มีรูป → ไอคอนตามประเภท)
+    const pic = (e, n) => e.img ? `<span class="eq-thumb" style="width:${n}px;height:${n}px;cursor:inherit"><img src="${esc(e.img)}" alt="" loading="lazy"></span>`
+      : `<span class="eq-thumb eq-thumb-empty" style="width:${n}px;height:${n}px;font-size:${n / 2}px"><i class="bi ${esc(e.icon)}"></i></span>`;
+    box.innerHTML = matches.map((e, i) => `<div class="opt${i === 0 && q ? ' first' : ''}" data-id="${e.id}"><i class="bi bi-plus-circle text-primary"></i>${pic(e, 40)}
         <span class="min-w-0"><span class="d-block font-monospace">${e.asset_no ? mark(e.asset_no, q) : '<span class="text-muted fst-italic">(ยังไม่มีเลขครุภัณฑ์)</span>'}</span>
         <span class="d-block small text-muted">${esc(e.type)} · ${esc(e.label)}${e.fy ? ' · ปี ' + e.fy : ''}</span></span></div>`).join('')
       || '<div class="text-center text-muted py-4">ไม่พบครุภัณฑ์ที่ว่างให้ยืม</div>';
     list.innerHTML = picked.map(id => items.find(e => e.id === id)).filter(Boolean).map(e =>
       `<li class="list-group-item d-flex align-items-center gap-2"><input type="hidden" name="equipment_ids[]" value="${e.id}">
-        <i class="bi bi-laptop text-primary"></i><span class="min-w-0"><span class="d-block font-monospace">${esc(e.asset_no || '(ยังไม่มีเลข)')}</span>
+        ${e.img ? `<button type="button" class="eq-thumb" style="width:44px;height:44px" data-photo="${esc(e.img)}" data-caption="${esc((e.asset_no ? e.asset_no + ' · ' : '') + e.label)}"><img src="${esc(e.img)}" alt=""></button>` : pic(e, 44)}<span class="min-w-0"><span class="d-block font-monospace">${esc(e.asset_no || '(ยังไม่มีเลข)')}</span>
         <span class="small text-muted">${esc(e.type)} · ${esc(e.label)}</span></span>
         <button type="button" class="btn btn-sm btn-light ms-auto" data-unpick="${e.id}" title="นำออก"><i class="bi bi-x-lg"></i></button></li>`).join('')
       + accs.map((a, i) => `<li class="list-group-item d-flex align-items-center gap-2"><input type="hidden" name="acc_name[]" value="${esc(a.name)}"><input type="hidden" name="acc_qty[]" value="${a.qty}">

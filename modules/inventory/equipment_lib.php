@@ -49,7 +49,7 @@ function equipment_age(?int $fiscalYear): ?int
  */
 function eq_is_holding_type(?string $typeName): bool
 {
-    return (bool)preg_match('/PC\s*Desktop|ไมโครคอมพิวเตอร์|คอมพิวเตอร์ตั้งโต๊ะ/iu', (string)$typeName);
+    return (bool)preg_match('/PC\s*Desktop|ไมโครคอมพิวเตอร์|คอมพิวเตอร์ตั้งโต๊ะ|ซิม|\bsim\b/iu', (string)$typeName);
 }
 
 /** เลขที่ใบยืม: เลขรัน/ปี พ.ศ. เริ่ม 1 ใหม่ทุกปี (แบบเดียวกับใบเบิก) */
@@ -124,12 +124,6 @@ function equipment_types(): array
     return db()->query('SELECT id, name FROM inv_equipment_types ORDER BY sort_order, name')->fetchAll(PDO::FETCH_KEY_PAIR);
 }
 
-/** ประเภทที่ "ถือครอง" (ใช้ประจำตัว ไม่ได้ยืม-คืน): คอมพิวเตอร์ตั้งโต๊ะ / ซิมอินเทอร์เน็ต → นับผู้ถือครอง + ผู้ยืม */
-function eq_type_is_hold(?string $typeName): bool
-{
-    return (bool)preg_match('/คอมพิวเตอร์|desktop|\bPC\b|ซิม|\bsim\b/iu', (string)$typeName);
-}
-
 /** ไอคอนตามชื่อประเภทครุภัณฑ์ */
 function eq_type_icon(?string $t): string
 {
@@ -146,22 +140,22 @@ function eq_type_icon(?string $t): string
 
 /**
  * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group) — 1 การ์ดต่อประเภทครุภัณฑ์ (ทุกประเภท)
- *   ประเภทถือครอง (eq_type_is_hold): "ถือครอง" = มีผู้ถือครอง หรือ มีผู้ยืม · ประเภทอื่น: "ยืมอยู่" = มีผู้ยืม
- *   คืน [index => ['label', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other', 'loans']]
- *     models[ชื่อรุ่น] = ['total', 'borrowed', 'available', 'other', 'fy'] · loans = รายชื่อผู้ยืม/ผู้ถือครอง
+ *   ประเภทถือครอง (eq_is_holding_type): "ถือครอง" = มีผู้ถือครอง หรือ มีผู้ยืม · ประเภทอื่น: "ยืมอยู่" = มีผู้ยืม
+ *   คืน [index => ['label', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other', 'loans', 'image']]
+ *     models[ชื่อรุ่น] = ['total', 'borrowed', 'available', 'other', 'fy', 'image'] · loans = รายชื่อผู้ยืม/ผู้ถือครอง · image = รูปตัวแทนประเภท
  */
 function eq_loan_groups(?array $activeLoans = null): array
 {
     $activeLoans ??= active_loans_by_equipment();
     $groups = [];
     foreach (equipment_types() as $tid => $name) {
-        $hold = eq_type_is_hold($name);
+        $hold = eq_is_holding_type($name);
         $groups[(int)$tid] = ['label' => $name, 'type_id' => (int)$tid, 'hold' => $hold, 'verb' => $hold ? 'ถือครอง' : 'ยืมอยู่',
             'icon' => eq_type_icon($name), 'filter' => ['type' => (int)$tid] + ($hold ? ['hold' => 1] : []),
-            'models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'loans' => []];
+            'models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'loans' => [], 'image' => null, 'imgs' => []];
     }
     $today = date('Y-m-d');
-    foreach (db()->query('SELECT e.id, e.type_id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, u.full_name AS assigned_name
+    foreach (db()->query('SELECT e.id, e.type_id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, e.image_path, u.full_name AS assigned_name
         FROM inv_equipment e LEFT JOIN core_users u ON u.id = e.assigned_user_id ORDER BY e.asset_no') as $r) {
         if (!isset($groups[(int)$r['type_id']])) {
             continue;
@@ -169,8 +163,12 @@ function eq_loan_groups(?array $activeLoans = null): array
         $g = &$groups[(int)$r['type_id']];
         $mdl = eq_model_name($r);
         $md = &$g['models'][$mdl];
-        $md ??= ['total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'fy' => 0];
+        $md ??= ['total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'fy' => 0, 'image' => null];
         $md['fy'] = max($md['fy'], (int)$r['fiscal_year']);
+        if ($r['image_path']) {
+            $md['image'] ??= $r['image_path'];
+            $g['imgs'][$r['image_path']] = ($g['imgs'][$r['image_path']] ?? 0) + 1;
+        }
         $g['total']++;
         $md['total']++;
         $loan = $activeLoans[(int)$r['id']] ?? null;
@@ -178,11 +176,11 @@ function eq_loan_groups(?array $activeLoans = null): array
             $k = 'borrowed';
             $g['loans'][] = ['name' => $loan['borrower_name'], 'ref' => loan_ref($loan), 'loan_id' => (int)$loan['loan_id'],
                              'due' => $loan['due_date'], 'over' => $loan['due_date'] < $today, 'asset' => $r['asset_no'] ?: '-',
-                             'equipment_id' => (int)$r['id'], 'model' => $mdl];
+                             'equipment_id' => (int)$r['id'], 'model' => $mdl, 'image' => $r['image_path']];
         } elseif ($g['hold'] && $r['assigned_name']) {
             $k = 'borrowed';
             $g['loans'][] = ['name' => $r['assigned_name'], 'ref' => '', 'loan_id' => 0, 'due' => '', 'over' => false,
-                             'asset' => $r['asset_no'] ?: '-', 'equipment_id' => (int)$r['id'], 'model' => $mdl];
+                             'asset' => $r['asset_no'] ?: '-', 'equipment_id' => (int)$r['id'], 'model' => $mdl, 'image' => $r['image_path']];
         } else {
             $k = $r['status'] === 'normal' ? 'available' : 'other';
         }
@@ -191,6 +189,8 @@ function eq_loan_groups(?array $activeLoans = null): array
         unset($g, $md);
     }
     foreach ($groups as &$g) {
+        arsort($g['imgs']);                                  // รูปตัวแทนประเภท = รูปที่ใช้มากที่สุด
+        $g['image'] = array_key_first($g['imgs']);
         uasort($g['models'], fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);   // รุ่นใหม่ก่อน
         // ผู้ยืม: ใกล้ครบกำหนดก่อน (ผู้ถือครองไม่มีกำหนดคืน → ท้ายสุด เรียงตามชื่อ)
         usort($g['loans'], fn($a, $b) => [$a['due'] === '', $a['due'], $a['name']] <=> [$b['due'] === '', $b['due'], $b['name']]);
@@ -315,5 +315,20 @@ function eq_delete_image_if_unused(?string $path): void
     if (!(int)$st->fetchColumn()) {
         delete_upload($path);
     }
+}
+
+/**
+ * รูปย่อครุภัณฑ์ (คลิกดูรูปใหญ่ — assets/js/eq-photo.js) · ไม่มีรูป → ไอคอนตามประเภท
+ *   $size: px (สี่เหลี่ยมจัตุรัส) · $caption: ข้อความใต้รูปใหญ่
+ */
+function eq_thumb(?string $path, int $size = 40, ?string $typeName = null, string $caption = '', string $class = ''): string
+{
+    $st = 'width:' . $size . 'px;height:' . $size . 'px';
+    if (!$path) {
+        return '<span class="eq-thumb eq-thumb-empty ' . h($class) . '" style="' . $st . ';font-size:' . round($size * .5) . 'px" aria-hidden="true"><i class="bi ' . eq_type_icon($typeName) . '"></i></span>';
+    }
+    $url = upload_url($path);
+    return '<button type="button" class="eq-thumb ' . h($class) . '" style="' . $st . '" data-photo="' . h($url) . '" data-caption="' . h($caption) . '" title="ดูรูปใหญ่">'
+        . '<img src="' . h($url) . '" alt="' . h($caption) . '" loading="lazy"></button>';
 }
 

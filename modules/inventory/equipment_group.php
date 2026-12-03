@@ -51,11 +51,12 @@ require __DIR__ . '/header.php';
   <div class="card-header"><strong><i class="bi <?= h($g['icon']) ?>"></i> แยกตามรุ่น (<?= count($g['models']) ?> รุ่น)</strong></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0" data-reveal>
-      <thead><tr><th>รุ่น</th><th class="text-center">ปีงบ</th><th class="text-center">ทั้งหมด</th><th class="text-center text-primary"><?= $g['verb'] ?></th>
+      <thead><tr><th style="width:64px"></th><th>รุ่น</th><th class="text-center">ปีงบ</th><th class="text-center">ทั้งหมด</th><th class="text-center text-primary"><?= $g['verb'] ?></th>
         <th class="text-center text-success">คงเหลือ</th><th class="text-center text-secondary">เสีย/รอจำหน่าย</th><th style="width:22%">สัดส่วน<?= $g['hold'] ? 'การถือครอง' : 'การยืม' ?></th></tr></thead>
       <tbody>
       <?php foreach ($g['models'] as $name => $m): ?>
         <tr>
+          <td class="py-1"><?= eq_thumb($m['image'], 52, $g['label'], $name) ?></td>
           <td><?= h($name) ?></td>
           <td class="text-center"><?= $m['fy'] ?: '-' ?></td>
           <td class="text-center fw-semibold"><?= $numLink($m['total'], '', $name) ?></td>
@@ -66,7 +67,7 @@ require __DIR__ . '/header.php';
             <span class="small text-muted" style="width:3em"><?= $pct($m['borrowed'], $m['total']) ?>%</span></div></td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$g['models']): ?><tr><td colspan="7" class="text-center text-muted py-4">ยังไม่มีครุภัณฑ์ในกลุ่มนี้</td></tr><?php endif; ?>
+      <?php if (!$g['models']): ?><tr><td colspan="8" class="text-center text-muted py-4">ยังไม่มีครุภัณฑ์ในกลุ่มนี้</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>
@@ -77,19 +78,20 @@ require __DIR__ . '/header.php';
     <span class="small text-muted ms-2">เรียงตามกำหนดคืนใกล้ที่สุดก่อน<?= $g['hold'] ? ' · ผู้ถือครองไม่มีกำหนดคืน' : '' ?></span></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead><tr><th style="width:3em">#</th><th><?= $who ?></th><th>รุ่น</th><th>เลขครุภัณฑ์</th><th>เลขที่หนังสือ e-office</th><th>กำหนดคืน</th></tr></thead>
+      <thead><tr><th style="width:3em">#</th><th><?= $who ?></th><th colspan="2">รุ่น</th><th>เลขครุภัณฑ์</th><th>เลขที่หนังสือ e-office</th><th>กำหนดคืน</th></tr></thead>
       <tbody>
       <?php foreach ($g['loans'] as $i => $l): ?>
         <tr class="<?= $l['over'] ? 'table-danger' : '' ?>">
           <td><?= $i + 1 ?></td>
           <td><?= h($l['name']) ?><?= $g['hold'] && !$l['loan_id'] ? ' <span class="badge text-bg-light border fw-normal">ผู้ถือครอง</span>' : '' ?></td>
+          <td class="py-1" style="width:48px"><?= eq_thumb($l['image'], 36, $g['label'], $l['asset'] . ' · ' . $l['model']) ?></td>
           <td class="small"><?= h($l['model']) ?></td>
           <td class="font-monospace small"><a href="equipment_view?id=<?= $l['equipment_id'] ?>" class="text-decoration-none"><?= h($l['asset']) ?></a></td>
           <td class="text-nowrap"><?= $l['loan_id'] ? '<a href="loan_view?id=' . $l['loan_id'] . '">' . h($l['ref']) . '</a>' : '<span class="text-muted">-</span>' ?></td>
           <td class="text-nowrap"><?= $l['due'] ? h(thai_date($l['due'])) : '<span class="text-muted">-</span>' ?><?= $l['over'] ? ' <span class="badge text-bg-danger">เกินกำหนด</span>' : '' ?></td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$g['loans']): ?><tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มี<?= $who ?></td></tr><?php endif; ?>
+      <?php if (!$g['loans']): ?><tr><td colspan="7" class="text-center text-muted py-4">ยังไม่มี<?= $who ?></td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

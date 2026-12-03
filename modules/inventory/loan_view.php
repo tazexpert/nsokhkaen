@@ -64,7 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('loan_view?id=' . $id);
 }
 
-$st = $pdo->prepare('SELECT li.*, e.status AS eq_status FROM inv_loan_items li LEFT JOIN inv_equipment e ON e.id = li.equipment_id
+$st = $pdo->prepare('SELECT li.*, e.status AS eq_status, e.image_path, t.name AS type_name FROM inv_loan_items li LEFT JOIN inv_equipment e ON e.id = li.equipment_id
+    LEFT JOIN inv_equipment_types t ON t.id = e.type_id
     WHERE li.loan_id = ? ORDER BY li.sort_order, li.id');
 $st->execute([$id]);
 $items = $st->fetchAll();
@@ -102,11 +103,12 @@ require __DIR__ . '/header.php';
       <div class="card-header"><strong>ครุภัณฑ์ที่ยืม</strong></div>
       <div class="table-responsive">
         <table class="table align-middle mb-0">
-          <thead><tr><th class="text-center">ลำดับ</th><th>เลขครุภัณฑ์</th><th>รายการ</th><th>ยี่ห้อ/รุ่น</th><th>สภาพปัจจุบัน</th></tr></thead>
+          <thead><tr><th class="text-center">ลำดับ</th><th class="text-center">รูป</th><th>เลขครุภัณฑ์</th><th>รายการ</th><th>ยี่ห้อ/รุ่น</th><th>สภาพปัจจุบัน</th></tr></thead>
           <tbody>
           <?php foreach ($items as $i => $it): ?>
             <tr>
               <td class="text-center"><?= $i + 1 ?></td>
+              <td class="text-center py-1"><?= $it['equipment_id'] ? eq_thumb($it['image_path'], 48, $it['type_name'], trim(($it['asset_no'] ? $it['asset_no'] . ' · ' : '') . $it['brand_model'])) : eq_thumb(null, 48) ?></td>
               <td class="font-monospace small"><?= $it['equipment_id'] ? '<a href="equipment_view?id=' . (int)$it['equipment_id'] . '">' . h($it['asset_no'] ?: '(ไม่มีเลข)') . '</a>' : h($it['asset_no']) ?></td>
               <td><?= h($it['item_name']) ?><?= (int)$it['quantity'] > 1 ? ' × ' . (int)$it['quantity'] : '' ?></td>
               <td><?= h($it['brand_model']) ?></td>

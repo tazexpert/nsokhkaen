@@ -93,6 +93,7 @@ $rows = array_values(array_filter($st->fetchAll(), function ($e) use ($fLoan, $f
         default     => true,
     };
 }));
+$view = ($_GET['view'] ?? '') === 'grid' ? 'grid' : 'table';   // มุมมองรายการ: ตาราง / รูปภาพ
 $filterQs = http_build_query(array_filter(['q' => $q, 'type' => $fType ?: null, 'status' => $fStatus, 'loan' => $fLoan, 'model' => $fModel, 'hold' => $fHold ? 1 : null]));
 
 $pageActions = ($isAdmin ? '<a href="loan_form" class="btn btn-success"><i class="bi bi-box-arrow-up-right"></i> บันทึกการยืม</a>'
@@ -112,7 +113,8 @@ require __DIR__ . '/header.php';
   <?php foreach ($models as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; [$tc, $tg] = $tileColors[$i % 6]; ?>
   <div class="col-sm-6 col-xl-3 reveal-item" style="--d:<?= $i * 70 ?>ms">
     <<?= $isAdmin ? 'a href="equipment_group?g=' . $i . '"' : 'div' ?> class="eq-tile<?= $isAdmin ? ' eq-tile-link' : '' ?>" style="--tc:<?= $tc ?>;--tg:<?= $tg ?>">
-      <div class="t-label"><span class="t-ico"><i class="bi <?= h($m['icon']) ?>"></i></span>
+      <div class="t-label"><?php if ($m['image']): ?><span class="t-ico t-ico-photo"><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"></span>
+        <?php else: ?><span class="t-ico"><i class="bi <?= h($m['icon']) ?>"></i></span><?php endif; ?>
         <span class="text-truncate"><?= h($m['label']) ?></span>
         <span class="ms-auto t-sub" title="<?= h(implode(', ', array_keys($m['models']))) ?>"><?= count($m['models']) ?> รุ่น</span></div>
       <div class="d-flex gap-3 mt-2 eq-tile-nums">
@@ -132,6 +134,10 @@ require __DIR__ . '/header.php';
 .eq-tile-link:hover,.eq-tile-link:focus-visible{color:#fff;transform:translateY(-2px);box-shadow:0 10px 24px color-mix(in srgb,var(--tc) 40%,transparent)}
 .eq-tile .t-label{font-size:.95rem;font-weight:600;display:flex;align-items:center;gap:.45rem;min-width:0}
 .eq-tile .t-ico{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.2)}
+.eq-tile .t-ico-photo{width:54px;height:54px;border-radius:14px;background:#fff;padding:4px;box-shadow:0 3px 10px rgba(0,0,0,.18)}
+.eq-tile .t-ico-photo img{width:100%;height:100%;object-fit:contain;transition:transform .2s}
+.eq-tile-link:hover .t-ico-photo img{transform:scale(1.1)}
+@media (prefers-reduced-motion:reduce){.eq-tile .t-ico-photo img{transition:none}}
 .eq-tile .t-sub{font-size:.78rem;color:rgba(255,255,255,.85);white-space:nowrap}
 .eq-tile-nums .n{font-size:1.6rem;font-weight:800;line-height:1.15}
 .eq-tile-nums .l{font-size:.75rem;color:rgba(255,255,255,.85)}
@@ -207,16 +213,42 @@ require __DIR__ . '/header.php';
         <span class="badge text-bg-info fw-normal">รุ่น: <?= h($fModel) ?></span></div><?php endif; ?>
       <div class="col-auto"><button class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
         <?php if ($filterQs): ?><a href="equipment#list" class="btn btn-link">ล้างตัวกรอง</a><?php endif; ?></div>
-      <div class="col-auto ms-auto"><button type="button" class="btn btn-light" onclick="window.print()"><i class="bi bi-printer"></i> พิมพ์</button></div>
+      <?php if ($view === 'grid'): ?><input type="hidden" name="view" value="grid"><?php endif; ?>
+      <div class="col-auto ms-auto d-flex gap-2">
+        <div class="btn-group" role="group" aria-label="มุมมอง">
+          <a href="equipment?<?= h($filterQs) ?>#list" class="btn btn-outline-secondary<?= $view === 'table' ? ' active' : '' ?>" title="มุมมองตาราง"><i class="bi bi-list-ul"></i></a>
+          <a href="equipment?<?= h($filterQs . ($filterQs ? '&' : '') . 'view=grid') ?>#list" class="btn btn-outline-secondary<?= $view === 'grid' ? ' active' : '' ?>" title="มุมมองรูปภาพ"><i class="bi bi-grid-3x3-gap"></i></a>
+        </div>
+        <button type="button" class="btn btn-light" onclick="window.print()"><i class="bi bi-printer"></i> พิมพ์</button></div>
     </form>
   </div>
   <form method="post" id="bulkForm">
     <?= csrf_field() ?><input type="hidden" name="back" value="<?= h($filterQs) ?>">
+    <?php if ($view === 'grid'): ?>
+    <div class="eq-grid" data-reveal>
+      <?php foreach ($rows as $i => $e): $loan = $activeLoans[(int)$e['id']] ?? null; ?>
+      <div class="eq-card reveal-item" style="--d:<?= min($i, 12) * 40 ?>ms">
+        <span class="eq-card-status"><?= eq_status_badge($e['status']) ?></span>
+        <?= eq_thumb($e['image_path'], 150, $e['type_name'], trim(($e['asset_no'] ? $e['asset_no'] . ' · ' : '') . eq_model_name($e))) ?>
+        <div class="eq-card-body">
+          <a href="equipment_view?id=<?= (int)$e['id'] ?>" class="fw-semibold text-decoration-none"><?= h(eq_model_name($e)) ?></a>
+          <span class="font-monospace small"><?= $e['asset_no'] ? h($e['asset_no']) : '<span class="text-muted fst-italic">(ยังไม่มีเลข)</span>' ?></span>
+          <span class="small text-muted"><?= h($e['type_name'] ?? '-') ?><?= $e['fiscal_year'] ? ' · ปี ' . h($e['fiscal_year']) : '' ?></span>
+          <span class="small mt-auto pt-1"><?php if ($loan): ?><a href="loan_view?id=<?= (int)$loan['loan_id'] ?>" class="text-decoration-none"><i class="bi bi-person-fill text-primary"></i> <?= h($loan['borrower_name']) ?></a>
+            <?php if ($loan['due_date'] < date('Y-m-d')): ?><span class="badge text-bg-danger">เกินกำหนด</span><?php endif; ?>
+          <?php elseif ($e['assigned_name']): ?><i class="bi bi-person-workspace text-success"></i> <?= h($e['assigned_name']) ?>
+          <?php else: ?><span class="text-muted">ว่าง</span><?php endif; ?></span>
+        </div>
+      </div>
+      <?php endforeach; ?>
+      <?php if (!$rows): ?><div class="text-center text-muted py-5" style="grid-column:1/-1">ไม่พบรายการ</div><?php endif; ?>
+    </div>
+    <?php else: ?>
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0 eq-table">
         <thead><tr>
           <?php if ($isAdmin): ?><th class="no-print" style="width:32px"><input type="checkbox" class="form-check-input" id="checkAll"></th><?php endif; ?>
-          <th class="text-center">ที่</th><th>เลขครุภัณฑ์</th><th>ประเภท</th><th>ยี่ห้อ</th><th>รุ่น (Model)</th>
+          <th class="text-center">ที่</th><th class="text-center">รูป</th><th>เลขครุภัณฑ์</th><th>ประเภท</th><th>ยี่ห้อ</th><th>รุ่น (Model)</th>
           <th class="text-center">ปีงบ</th><th class="text-center">อายุ</th><th>สภาพการใช้งาน</th><th>ผู้ยืม/ผู้ถือครอง</th><th>หมายเหตุ</th>
         </tr></thead>
         <tbody>
@@ -224,6 +256,7 @@ require __DIR__ . '/header.php';
           <tr>
             <?php if ($isAdmin): ?><td class="no-print"><input type="checkbox" class="form-check-input row-check" name="ids[]" value="<?= (int)$e['id'] ?>"></td><?php endif; ?>
             <td class="text-center text-muted"><?= $i + 1 ?></td>
+            <td class="text-center py-1"><?= eq_thumb($e['image_path'], 44, $e['type_name'], trim(($e['asset_no'] ? $e['asset_no'] . ' · ' : '') . eq_model_name($e))) ?></td>
             <td class="text-nowrap"><a href="equipment_view?id=<?= (int)$e['id'] ?>" class="text-decoration-none font-monospace small"><?= $e['asset_no'] ? h($e['asset_no']) : '<span class="text-muted fst-italic">(ยังไม่มีเลข)</span>' ?></a></td>
             <td class="small"><?= h($e['type_name'] ?? '-') ?></td>
             <td><?= h($e['brand']) ?></td>
@@ -242,13 +275,14 @@ require __DIR__ . '/header.php';
             <td class="small text-muted"><?= h($e['note']) ?></td>
           </tr>
         <?php endforeach; ?>
-        <?php if (!$rows): ?><tr><td colspan="11" class="text-center text-muted py-5">ไม่พบรายการ</td></tr><?php endif; ?>
+        <?php if (!$rows): ?><tr><td colspan="12" class="text-center text-muted py-5">ไม่พบรายการ</td></tr><?php endif; ?>
         </tbody>
       </table>
     </div>
+    <?php endif; ?>
     <div class="card-footer d-flex flex-wrap gap-2 align-items-center">
       <span class="small text-muted">แสดง <?= count($rows) ?> รายการ</span>
-      <?php if ($isAdmin && $rows): ?>
+      <?php if ($isAdmin && $rows && $view === 'table'): ?>
         <div class="ms-auto d-flex gap-2 align-items-center no-print">
           <span class="small">รายการที่เลือก <strong id="checkedCount">0</strong> →</span>
           <select name="bulk_status" class="form-select form-select-sm" style="width:auto">
