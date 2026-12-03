@@ -142,7 +142,7 @@ function eq_type_icon(?string $t): string
  * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group)
  *   level 'type'  : 1 การ์ดต่อประเภทครุภัณฑ์ (ทุกประเภท)
  *   level 'brand' : แท็บเล็ตแยกตามยี่ห้อ (คำแรกของยี่ห้อ เช่น Samsung / Lenovo / Microsoft) — แถบเมนูย่อยของประเภทแท็บเล็ตในหน้าสรุป
- *   level 'model' : แท็บเล็ตแยกตามรุ่น (ยี่ห้อ + รุ่น) — การ์ดหน้าครุภัณฑ์ (parent = index ของกลุ่มยี่ห้อ)
+ *   level 'model' : แท็บเล็ต / ไมโครคอมพิวเตอร์ / โน้ตบุ๊ค แยกตามรุ่น (ยี่ห้อ + รุ่น) — การ์ดหน้าครุภัณฑ์ (parent = index ของกลุ่มยี่ห้อ เฉพาะแท็บเล็ต)
  *   ประเภทถือครอง (eq_is_holding_type): "ถือครอง" = มีผู้ถือครอง หรือ มีผู้ยืม · ประเภทอื่น: "ยืมอยู่" = มีผู้ยืม
  *   คืน [index => ['label', 'level', 'type_id', 'hold', 'verb', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other',
  *                  'loans', 'free', 'image', 'fy']]
@@ -207,16 +207,21 @@ function eq_loan_groups(?array $activeLoans = null): array
         $mdl = eq_model_name($r);
         $loan = $activeLoans[(int)$r['id']] ?? null;
         $add($types[$tid], $r, $mdl, $loan);
-        if (preg_match('/tablet|แท็บเล็ต/iu', (string)$r['type_name'])) {
+        $isTab = (bool)preg_match('/tablet|แท็บเล็ต/iu', (string)$r['type_name']);
+        $bk = null;
+        if ($isTab) {                                        // แท็บเล็ตแยกตามยี่ห้อ (เมนูย่อยหน้าสรุป)
             $brand = trim(preg_split('/\s+/u', trim((string)$r['brand']))[0] ?? '');
             $bk = mb_strtolower($brand) ?: '-';
             $brands[$bk] ??= $blank(['label' => 'แท็บเล็ต ' . ($brand !== '' ? $brand : '(ไม่ระบุยี่ห้อ)'), 'level' => 'brand', 'type_id' => $tid,
                 'hold' => $types[$tid]['hold'], 'verb' => $types[$tid]['verb'], 'icon' => 'bi-tablet',
                 'filter' => ['type' => $tid] + ($brand !== '' ? ['q' => $brand] : [])]);
             $add($brands[$bk], $r, $mdl, $loan);
-            $mk = mb_strtolower($mdl);
+        }
+        // แยกตามรุ่น: แท็บเล็ต / ไมโครคอมพิวเตอร์ / โน้ตบุ๊ค (การ์ดหน้าครุภัณฑ์)
+        if ($isTab || preg_match('/notebook|โน้ตบุ๊[คก]|คอมพิวเตอร์|desktop/iu', (string)$r['type_name'])) {
+            $mk = $tid . '|' . mb_strtolower($mdl);
             $models[$mk] ??= $blank(['label' => $mdl, 'level' => 'model', 'type_id' => $tid, 'hold' => $types[$tid]['hold'], 'brand_key' => $bk,
-                'verb' => $types[$tid]['verb'], 'icon' => 'bi-tablet', 'filter' => ['type' => $tid, 'model' => $mdl]]);
+                'verb' => $types[$tid]['verb'], 'icon' => $types[$tid]['icon'], 'filter' => ['type' => $tid, 'model' => $mdl] + ($types[$tid]['hold'] ? ['hold' => 1] : [])]);
             $add($models[$mk], $r, $mdl, $loan);
         }
     }

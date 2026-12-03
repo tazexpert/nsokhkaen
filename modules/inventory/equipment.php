@@ -52,7 +52,19 @@ $link = fn(array $f) => 'equipment?' . http_build_query(array_filter($f)) . '#li
 
 // ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ + แท็บเล็ตแยกตามรุ่น (คลิกการ์ด → equipment_group?g=index) ----------
 $models = eq_loan_groups($activeLoans);
-$tabletModels = array_filter($models, fn($m) => $m['level'] === 'model' && $m['loans']);   // แท็บเล็ตเฉพาะรุ่นที่มีผู้ยืม
+// แยกตามรุ่น (เฉพาะรุ่นที่มีผู้ยืม/ผู้ถือครอง): แท็บเล็ต → ไมโครคอมพิวเตอร์ → โน้ตบุ๊ค
+$modelSections = [];
+foreach ($models as $i => $m) {
+    if ($m['level'] === 'model' && $m['loans']) {
+        $modelSections[$m['type_id']][$i] = $m;
+    }
+}
+$secOrder = fn(int $tid) => match (true) {
+    (bool)preg_match('/tablet|แท็บเล็ต/iu', $types[$tid] ?? '')   => 0,
+    (bool)preg_match('/คอมพิวเตอร์|desktop/iu', $types[$tid] ?? '') => 1,
+    default                                                       => 2,
+};
+uksort($modelSections, fn($a, $b) => $secOrder($a) <=> $secOrder($b));
 
 // ---------- รายการ ----------
 $q = trim($_GET['q'] ?? '');
@@ -132,13 +144,13 @@ require __DIR__ . '/header.php';
   </div>
   <?php endforeach; ?>
 </div>
-<?php if ($tabletModels): ?>
-<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi bi-tablet text-primary"></i> แท็บเล็ตแยกตามรุ่น</h2></div>
+<?php foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
+<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?> text-primary"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
 <div class="row g-3 mb-4" data-reveal>
-  <?php $n = 0; foreach ($tabletModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
+  <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
     <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>">
-      <span class="tm-photo"><?php if ($m['image']): ?><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi bi-tablet"></i><?php endif; ?></span>
+      <span class="tm-photo"><?php if ($m['image']): ?><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($m['icon']) ?>"></i><?php endif; ?></span>
       <span class="min-w-0 flex-grow-1">
         <span class="d-flex align-items-baseline gap-2"><span class="tm-name text-truncate"><?= h($m['label']) ?></span>
           <span class="ms-auto small text-muted text-nowrap"><?= $m['verb'] ?> <strong class="text-primary"><?= number_format($m['borrowed']) ?></strong>/<?= number_format($m['total']) ?></span></span>
@@ -152,7 +164,7 @@ require __DIR__ . '/header.php';
   </div>
   <?php endforeach; ?>
 </div>
-<?php endif; ?>
+<?php endforeach; ?>
 <style>
 .tm-card{height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem;border-radius:14px;background:var(--bs-body-bg,#fff);
   border:1px solid var(--bs-border-color,#e5e7eb);box-shadow:0 3px 10px rgba(15,23,42,.05);color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
