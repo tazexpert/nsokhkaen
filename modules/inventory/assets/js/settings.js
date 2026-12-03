@@ -46,7 +46,23 @@ function loadAppSettings() {
         $('#s_issuer_position').val(res.data.issuer_position || '');
         $('#s_approver_name').val(res.data.approver_name || '');
         $('#s_approver_position').val(res.data.approver_position || '');
+        LOAN_KEYS.forEach((k) => $('#s_' + k).val(res.data[k] || ''));
     });
+}
+
+// บันทึกข้อความขออนุมัติยืมพัสดุ (loan_request_print)
+const LOAN_KEYS = ['loan_to', 'loan_org_phone', 'loan_org_fax', 'loan_lender_name', 'loan_lender_position', 'loan_approver_name', 'loan_approver_position'];
+function saveLoanSettings() {
+    const payload = { action: 'update' };
+    LOAN_KEYS.forEach((k) => { payload[k] = $('#s_' + k).val(); });
+    $.post(SETTINGS_API, payload)
+        .done((res) => {
+            $('#loanSettingsResult').html(`<div class="alert alert-success mt-3">${escHtml(res.message)}</div>`);
+            loadAppSettings();
+        })
+        .fail((xhr) => {
+            $('#loanSettingsResult').html(`<div class="alert alert-danger mt-3">${escHtml(xhr.responseJSON?.message || 'เกิดข้อผิดพลาด')}</div>`);
+        });
 }
 
 function saveAppSettings() {

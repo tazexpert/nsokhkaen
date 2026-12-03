@@ -61,6 +61,25 @@ require_once __DIR__ . '/header.php';
                 <button class="btn btn-primary" onclick="saveAppSettings()">บันทึก</button>
             </div>
         </div>
+        <div class="card mt-3" style="max-width: 640px;">
+            <div class="card-header">บันทึกข้อความ ขออนุมัติยืมพัสดุ (พิมพ์ยื่น e-office)</div>
+            <div class="card-body">
+                <p class="text-muted small">ชื่อ-ตำแหน่งที่พิมพ์ในช่อง "ผู้ให้ยืม / ผู้รับคืน" และ "ผู้อนุมัติ" · เว้นว่าง = เส้นจุดให้กรอกเอง · ตำแหน่งขึ้นบรรทัดใหม่ได้</p>
+                <div class="row">
+                    <div class="col-12 mb-3"><label class="form-label">เรียน</label><input type="text" class="form-control" id="s_loan_to" placeholder="ผู้ว่าราชการจังหวัดขอนแก่น"></div>
+                    <div class="col-6 mb-3"><label class="form-label">โทรศัพท์ (ส่วนราชการ)</label><input type="text" class="form-control" id="s_loan_org_phone" placeholder="0-4324-6639"></div>
+                    <div class="col-6 mb-3"><label class="form-label">โทรสาร</label><input type="text" class="form-control" id="s_loan_org_fax" placeholder="0-4324-6183"></div>
+                    <div class="col-6 mb-3"><label class="form-label">ชื่อผู้ให้ยืม / ผู้รับคืน</label><input type="text" class="form-control" id="s_loan_lender_name" placeholder="เช่น นายโสภณ เพ็งค่ำ"></div>
+                    <div class="col-6 mb-3"><label class="form-label">ตำแหน่งผู้ให้ยืม</label><textarea class="form-control" rows="2" id="s_loan_lender_position" placeholder="เช่น เจ้าพนักงานสถิติชำนาญงาน"></textarea></div>
+                    <div class="col-6 mb-3"><label class="form-label">ชื่อผู้อนุมัติ</label><input type="text" class="form-control" id="s_loan_approver_name" placeholder="เช่น นางเยาวภา มณีฉาย"></div>
+                    <div class="col-6 mb-3"><label class="form-label">ตำแหน่งผู้อนุมัติ</label><textarea class="form-control" rows="3" id="s_loan_approver_position" placeholder="นักวิชาการสถิติชำนาญการพิเศษ รักษาราชการแทน&#10;สถิติจังหวัดขอนแก่น ปฏิบัติหน้าที่แทน&#10;ผู้ว่าราชการจังหวัดขอนแก่น"></textarea></div>
+                </div>
+                <div id="loanSettingsResult"></div>
+            </div>
+            <div class="card-footer text-end">
+                <button class="btn btn-primary" onclick="saveLoanSettings()">บันทึก</button>
+            </div>
+        </div>
         <p class="small text-muted mt-3">
             <i class="bi bi-info-circle"></i> ชื่อระบบและ URL ที่ฝังใน QR Code ตั้งค่าได้ที่เมนู "ผู้ดูแลระบบกลาง → ตั้งค่าระบบ" ·
             ผู้ใช้งาน/PIN/สิทธิ์ จัดการที่ "ผู้ดูแลระบบกลาง → ผู้ใช้งานและสิทธิ์"

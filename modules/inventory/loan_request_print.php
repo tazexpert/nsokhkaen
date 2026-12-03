@@ -1,7 +1,10 @@
 <?php
 /**
- * แบบขออนุมัติยืมพัสดุ (พิมพ์ / บันทึกเป็น PDF เพื่อยื่นในระบบ e-office)
- *   ข้อความเรียงตามใบยืมเดิมของ e-office (loan_pdf_lib อ่านกลับได้) · ผู้อนุมัติจากตั้งค่าระบบ (approver_name/position)
+ * บันทึกข้อความ ขออนุมัติยืมพัสดุ (พิมพ์ / บันทึกเป็น PDF เพื่อยื่นในระบบ e-office) — ตามแบบฟอร์มของสำนักงาน
+ *   หน้า 1: บันทึกข้อความ + ตารางพัสดุ + ลงชื่อ ผู้ยืม / ผู้ให้ยืม / ผู้อนุมัติ
+ *   หน้า 2: บันทึกการรับคืน (ผู้ส่งคืน / ผู้รับคืน) + ข้อกำหนดการยืม-คืน
+ *   ผู้ให้ยืม / ผู้อนุมัติ / เรียน / โทรศัพท์ / โทรสาร: ตั้งค่าที่ "ตั้งค่าระบบ → ผู้ลงนาม" (inv_settings loan_*)
+ *   ข้อความเรียงตามใบยืมของ e-office (loan_pdf_lib อ่านกลับได้)
  */
 require_once __DIR__ . '/bootstrap.php';
 require_module(INV_MODULE);
@@ -17,50 +20,94 @@ if (!$loan || !can_view_loan($loan)) {
 $st = $pdo->prepare('SELECT * FROM inv_loan_items WHERE loan_id = ? ORDER BY sort_order, id');
 $st->execute([$id]);
 $items = $st->fetchAll();
-$sign = $pdo->query("SELECT `key`, `value` FROM inv_settings WHERE `key` IN ('issuer_name', 'issuer_position', 'approver_name', 'approver_position')")
-    ->fetchAll(PDO::FETCH_KEY_PAIR);
+$cfg = $pdo->query("SELECT `key`, `value` FROM inv_settings WHERE `key` LIKE 'loan\\_%'")->fetchAll(PDO::FETCH_KEY_PAIR)
+     + ['loan_to' => '', 'loan_org_phone' => '', 'loan_org_fax' => '', 'loan_lender_name' => '', 'loan_lender_position' => '',
+        'loan_approver_name' => '', 'loan_approver_position' => ''];
+$cfg['loan_to'] = $cfg['loan_to'] ?: 'ผู้ว่าราชการจังหวัดขอนแก่น';
+$cfg['loan_org_phone'] = $cfg['loan_org_phone'] ?: '0-4324-6639';
+$cfg['loan_org_fax'] = $cfg['loan_org_fax'] ?: '0-4324-6183';
 
-$t = fn($s) => h(thai_digits($s));
-$dot = fn(?string $v, int $n = 40) => trim((string)$v) !== '' ? $t($v) : str_repeat('.', $n);
-$dateFull = function (?string $d) use ($t): string {   // "วันที่ ๑ เดือน ตุลาคม พ.ศ. ๒๕๖๙"
-    $ts = strtotime((string)$d);
-    return $ts ? 'วันที่ ' . $t((int)date('j', $ts)) . ' เดือน ' . thai_month_name((int)date('n', $ts)) . ' พ.ศ. ' . $t((int)date('Y', $ts) + 543)
-               : 'วันที่ ........ เดือน ................ พ.ศ. ........';
+$t = fn($s) => h(thai_digits((string)$s));
+$date3 = function (?string $d) use ($t): array {        // [วัน, เดือน, ปี พ.ศ.] เลขไทย
+    $ts = $d ? strtotime($d) : false;
+    return $ts ? [$t((int)date('j', $ts)), thai_month_name((int)date('n', $ts)), $t((int)date('Y', $ts) + 543)] : ['', '', ''];
 };
-$round = loan_round($loan['start_date']);
-$blank = max(0, 8 - count($items));
+$dateLine = fn(?string $d) => implode(' ', array_filter($date3($d)));   // "๑ ตุลาคม ๒๕๖๙"
+[$sd, $sm, $sy] = $date3($loan['start_date']);
+[$dd, $dm, $dy] = $date3($loan['due_date']);
+$returned = $loan['status'] === 'returned' ? $loan['returned_at'] : null;
+[$rd, $rm, $ry] = $date3($returned);
+$purpose = trim((string)$loan['purpose']);
+$purpose = $purpose === '' ? 'เพื่อใช้ปฏิบัติงานของทางราชการ' : (preg_match('/^เพื่อ/u', $purpose) ? $purpose : 'เพื่อ' . $purpose);
+$rows = max(7, count($items));
+// ช่องลงชื่อ: ชื่อ + ตำแหน่ง (หลายบรรทัด) + วันที่
+$sign = function (string $role, string $name, string $position, string $date, string $cls = '') use ($t): string {
+    $pos = array_values(array_filter(array_map('trim', preg_split('/\R/u', $position)), 'strlen'));
+    $html = '<div class="sg ' . $cls . '"><div class="sg-l"><span class="lb">(ลงชื่อ)</span><span class="fill"></span><span>' . $role . '</span></div>'
+          . '<div class="sg-n">(<span class="fill nm">' . ($name !== '' ? h($name) : '') . '</span>)</div>'
+          . '<div class="sg-l"><span class="lb">ตำแหน่ง</span><span class="fill">' . h($pos[0] ?? '') . '</span></div>';
+    foreach (array_slice($pos, 1) as $p) {
+        $html .= '<div class="sg-l sg-more"><span class="fill">' . h($p) . '</span></div>';
+    }
+    return $html . '<div class="sg-l"><span class="lb">วันที่</span><span class="fill c">' . $date . '</span></div></div>';
+};
 ?>
 <!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>แบบขออนุมัติยืมพัสดุ <?= h($loan['borrower_name']) ?></title>
+<title>ขออนุมัติยืมพัสดุ <?= h($loan['borrower_name']) ?></title>
 <style>
 @font-face{font-family:'TH Sarabun New';src:url('<?= BASE_URL ?>assets/fonts/THSarabunNew.ttf') format('truetype');font-weight:normal}
 @font-face{font-family:'TH Sarabun New';src:url('<?= BASE_URL ?>assets/fonts/THSarabunNew-Bold.ttf') format('truetype');font-weight:bold}
-@page{size:A4;margin:15mm 18mm 12mm 25mm}
-body{font-family:'TH Sarabun New',Tahoma,sans-serif;font-size:16pt;line-height:1.35;color:#000;margin:0;background:#e5e7eb}
-.paper{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:15mm 18mm 12mm 25mm;box-sizing:border-box;box-shadow:0 4px 18px rgba(0,0,0,.15)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{font-family:'TH Sarabun New',Tahoma,sans-serif;font-size:16pt;line-height:1.2;color:#000;margin:0;background:#e5e7eb}
+.paper{position:relative;background:#fff;width:210mm;height:297mm;margin:16px auto;padding:10mm 15mm 10mm 25mm;box-shadow:0 4px 18px rgba(0,0,0,.15);overflow:hidden}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font-family:Tahoma,sans-serif;font-size:14px}
 .toolbar button,.toolbar a{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;text-decoration:none;cursor:pointer}
 .toolbar a{background:#475569}
 .toolbar .hint{opacity:.8}
-h1{text-align:center;font-size:20pt;margin:0 0 4px}
-.right{text-align:right}
-.indent{text-indent:2.5cm;margin:6px 0;text-align:justify}
-p{margin:4px 0}
-table{width:100%;border-collapse:collapse;margin:6px 0 8px}
-th,td{border:1px solid #000;padding:2px 6px;vertical-align:top}
-th{font-weight:bold;text-align:center;line-height:1.15}
+/* หัวบันทึกข้อความ */
+.head{position:relative;height:16mm;margin-bottom:1mm}
+.garuda{position:absolute;left:0;top:0;height:15mm}
+.head h1{margin:0;padding-top:3mm;text-align:center;font-size:29pt;line-height:1;font-weight:bold}
+.ln{display:flex;align-items:baseline;gap:1.5mm;white-space:nowrap}
+.ln b{font-size:20pt}
+.fill{flex:1;min-width:0;border-bottom:1px dotted #000;padding:0 2mm;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.fill.c{text-align:center}
+.fill.m{flex:2}
+.ln.dt{gap:1mm}
+.ln.dt .fill{padding:0 .5mm;overflow:visible;text-overflow:clip}            /* ช่องชื่อเดือน กว้างกว่าช่องวัน/ปี */
+.fill.w{flex:none}
+.ind{padding-left:25mm}
+/* ตาราง */
+table{width:100%;border-collapse:collapse;margin:2mm 0;font-size:14pt;line-height:1.2}
+th,td{border:1px solid #000;padding:1mm 1.5mm;vertical-align:top}
+th{font-weight:normal;text-align:center;vertical-align:middle}
 td.c{text-align:center}
-.signs{display:grid;grid-template-columns:1fr 1fr;gap:6mm 10mm;margin-top:8mm}
-.sg{text-align:center}
-.sg .sp{height:10mm}
-.approve{margin-top:8mm;border:1px solid #000;padding:4mm 6mm}
-.approve .ck{display:flex;gap:12mm;justify-content:center;margin:2mm 0}
-.box{display:inline-block;width:4.5mm;height:4.5mm;border:1px solid #000;vertical-align:-1mm;margin-right:2mm}
-@media print{body{background:#fff}.toolbar{display:none}.paper{margin:0;width:auto;min-height:0;padding:0;box-shadow:none}}
+tr.blank td{height:7mm}
+p{margin:0}
+.just{text-indent:15mm;text-align:justify}
+.just u{text-decoration:underline}
+/* ลงชื่อ */
+.sg{width:76mm}
+.sg.wide{width:96mm;margin-right:-9mm}
+.sg .fill{white-space:normal;overflow:visible}
+.sg-l{display:flex;align-items:baseline;gap:1.5mm;white-space:nowrap}
+.sg-l .lb{flex:none}
+.sg-more{padding-left:14mm}
+.sg-n{display:flex;padding-left:16mm;padding-right:14mm}
+.sg-n .nm{text-align:center}
+.sign-right{display:flex;justify-content:flex-end;margin-top:3mm}
+.sign-two{display:flex;justify-content:space-between;gap:4mm;margin-top:5mm}
+.pg{text-align:center;margin-bottom:4mm}
+.note{font-weight:bold;margin-top:6mm}
+.rules h3{text-align:center;font-size:16pt;margin:4mm 0 1mm;text-decoration:underline}
+.rules p{text-indent:15mm;text-align:justify}
+.foot{position:absolute;left:10mm;right:10mm;bottom:6mm;height:32mm;background:url('<?= INV_URL ?>assets/img/nso-footer.png') left bottom/contain no-repeat}
+@media print{body{background:#fff}.toolbar{display:none}.paper{margin:0;box-shadow:none;break-after:page}.paper:last-child{break-after:auto}}
 </style>
 </head>
 <body>
@@ -69,38 +116,67 @@ td.c{text-align:center}
   <a href="loan_view?id=<?= $id ?>">← กลับไปหน้ารายการยืม</a>
   <span class="hint">บันทึกเป็น PDF แล้วแนบยื่นขออนุมัติในระบบ e-office · ได้เลขที่หนังสือแล้วนำมาบันทึกที่หน้ารายการยืม</span>
 </div>
+
 <div class="paper">
-  <h1>ใบยืมพัสดุ</h1>
-  <p class="right">เขียนที่ <?= h(ORG_NAME) ?></p>
-  <p class="right"><?= $dateFull(date('Y-m-d')) ?></p>
-  <p>เรื่อง&nbsp; ขออนุมัติยืมพัสดุ <?= $t($round['label']) ?></p>
-  <p>เรียน&nbsp; <?= h(($sign['approver_position'] ?? '') ?: 'สถิติจังหวัดขอนแก่น') ?></p>
-  <p class="indent">ข้าพเจ้า <?= $dot($loan['borrower_name']) ?> ตำแหน่ง <?= $dot($loan['borrower_position']) ?>
-    หน่วยงาน <?= $dot($loan['borrower_org'] ?: ORG_NAME) ?> หมายเลขโทรศัพท์ <?= $dot($loan['borrower_phone'], 20) ?>
-    มีความประสงค์ขอยืมพัสดุ <?= $loan['purpose'] ? 'เพื่อ' . $t(preg_replace('/^เพื่อ\s*/u', '', $loan['purpose'])) : 'เพื่อใช้ในการปฏิบัติงานของทางราชการ' ?>
-    ตั้งแต่ <?= $dateFull($loan['start_date']) ?> ถึง <?= $dateFull($loan['due_date']) ?> ดังรายการต่อไปนี้</p>
+  <div class="head"><img src="<?= INV_URL ?>assets/img/garuda.png" class="garuda" alt=""><h1>บันทึกข้อความ</h1></div>
+  <div class="ln"><b>ส่วนราชการ</b><span class="fill"><?= h(ORG_NAME) ?> <b style="font-size:16pt">โทรศัพท์</b> <?= $t($cfg['loan_org_phone']) ?> <b style="font-size:16pt">โทรสาร</b> <?= $t($cfg['loan_org_fax']) ?></span></div>
+  <div class="ln"><b>ที่</b><span class="fill"><?= $t($loan['doc_no']) ?></span><b>วันที่</b><span class="fill"></span></div>
+  <div class="ln"><b>เรื่อง</b><span class="fill">ขออนุมัติยืมพัสดุ</span></div>
+  <div class="ln" style="margin-top:1.5mm"><span>เรียน</span><span class="fill"><?= h($cfg['loan_to']) ?></span></div>
+  <div class="ln ind"><span>ข้าพเจ้า</span><span class="fill"><?= h($loan['borrower_name']) ?></span><span>ตำแหน่ง</span><span class="fill"><?= h($loan['borrower_position']) ?></span></div>
+  <div class="ln"><span>หน่วยงาน</span><span class="fill c"><?= h($loan['borrower_org'] ?: ORG_NAME) ?></span><span>หมายเลขโทรศัพท์</span><span class="fill"><?= $t($loan['borrower_phone']) ?></span></div>
+  <div class="ln"><span>มีความประสงค์จะขอยืมพัสดุ</span><span class="fill"><?= $t($purpose) ?></span></div>
+  <div class="ln"><span class="fill">&nbsp;</span></div>
+  <div class="ln dt"><span>ตั้งแต่ วันที่</span><span class="fill c"><?= $sd ?></span><span>เดือน</span><span class="fill c m"><?= $sm ?></span>
+    <span>พ.ศ.</span><span class="fill c"><?= $sy ?></span><span>ถึง วันที่</span><span class="fill c"><?= $dd ?></span>
+    <span>เดือน</span><span class="fill c m"><?= $dm ?></span><span>พ.ศ.</span><span class="fill c"><?= $dy ?></span><span>ดังนี้</span></div>
   <table>
-    <thead><tr><th style="width:9%">ลำดับ</th><th>รายการ</th><th style="width:22%">ยี่ห้อ/รุ่น</th><th style="width:15%">หมายเลขเครื่อง<br>(Serial – no.)</th>
-      <th style="width:22%">หมายเลขพัสดุ</th><th style="width:8%">จำนวน</th></tr></thead>
+    <thead><tr><th style="width:9%">ลำดับ</th><th style="width:22%">รายการ</th><th style="width:23%">ยี่ห้อ/รุ่น</th><th style="width:15%">หมายเลขเครื่อง<br>(Serial – no.)</th>
+      <th style="width:23%">หมายเลขพัสดุ</th><th style="width:8%">จำนวน</th></tr></thead>
     <tbody>
-    <?php foreach ($items as $i => $it): ?>
-      <tr><td class="c"><?= $t($i + 1) ?></td><td><?= h($it['item_name']) ?></td><td><?= h($it['brand_model'] ?: '-') ?></td>
-        <td><?= h($it['serial_number'] ?: '-') ?></td><td><?= $t($it['asset_no'] ?: '-') ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
-    <?php endforeach; ?>
-    <?php for ($i = 0; $i < $blank; $i++): ?><tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr><?php endfor; ?>
+    <?php for ($i = 0; $i < $rows; $i++): $it = $items[$i] ?? null; ?>
+      <?php if ($it): ?>
+      <tr><td class="c"><?= $t($i + 1) ?></td><td><?= h($it['item_name']) ?></td><td><?= $t($it['brand_model']) ?></td>
+        <td><?= $t($it['serial_number']) ?></td><td><?= $t($it['asset_no']) ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
+      <?php else: ?><tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr><?php endif; ?>
+    <?php endfor; ?>
     </tbody>
   </table>
-  <p class="indent">ข้าพเจ้าจะส่งคืนภายใน<?= $dateFull($loan['due_date']) ?> หากพัสดุที่นำมาส่งคืนชำรุดเสียหาย หรือใช้การไม่ได้ หรือสูญหายไป
-    ข้าพเจ้ายินดีจัดการแก้ไขซ่อมแซมให้คงสภาพเดิม โดยเสียค่าใช้จ่ายของตนเอง หรือชดใช้เป็นพัสดุประเภท ชนิด ขนาด ลักษณะและคุณภาพอย่างเดียวกัน
-    หรือชดใช้เป็นเงินตามราคาที่เป็นอยู่ในขณะยืม ตามหลักเกณฑ์ที่กระทรวงการคลังกำหนด</p>
-  <div class="signs">
-    <div class="sg"><div class="sp"></div>ลงชื่อ ........................................ ผู้ยืม<br>(<?= h($loan['borrower_name']) ?>)<br><?= h($loan['borrower_position'] ?: '') ?></div>
-    <div class="sg"><div class="sp"></div>ลงชื่อ ........................................ เจ้าหน้าที่พัสดุ<br>(<?= h(($sign['issuer_name'] ?? '') ?: str_repeat('.', 40)) ?>)<br><?= h($sign['issuer_position'] ?? '') ?></div>
+  <p class="just">ตามรายการที่ยืมข้างต้นนี้ ข้าพเจ้าจะดูแลรักษาเป็นอย่างดี <u>หากสิ่งของที่ส่งคืนเกิดการชำรุด เสียหาย
+    ใช้การไม่ได้หรือสูญหายไป ข้าพเจ้ายินดีรับผิดชอบชดใช้หรือจัดการแก้ไขซ่อมแซมให้คงสภาพเดิม โดยจะรับผิดชอบในค่าใช้จ่ายที่เกิดขึ้น
+    หรือชดใช้เป็นพัสดุประเภท ชนิด ขนาด ลักษณะ และคุณภาพอย่างเดียวกัน หรือชดใช้เป็นเงินตามราคาที่เป็นอยู่ในขณะยืมตามหลักเกณฑ์ที่กระทรวงการคลังกำหนด</u></p>
+  <div class="ln" style="padding-left:15mm;margin-top:2mm"><span>ทั้งนี้ ข้าพเจ้าจะส่งคืนพัสดุ ภายในวันที่</span><span class="fill c"><?= $dd ?></span>
+    <span>เดือน</span><span class="fill c m"><?= $dm ?></span><span>พ.ศ.</span><span class="fill c"><?= $dy ?></span></div>
+  <div class="sign-right"><?= $sign('ผู้ยืม', $loan['borrower_name'], (string)$loan['borrower_position'], $dateLine($loan['start_date'])) ?></div>
+  <div class="sign-two">
+    <?= $sign('ผู้ให้ยืม', $cfg['loan_lender_name'], $cfg['loan_lender_position'], $dateLine($loan['start_date'])) ?>
+    <?= $sign('ผู้อนุมัติ', $cfg['loan_approver_name'], $cfg['loan_approver_position'], $dateLine($loan['start_date']), 'wide') ?>
   </div>
-  <div class="approve">
-    <div class="ck"><span><span class="box"></span>อนุมัติ</span><span><span class="box"></span>ไม่อนุมัติ</span></div>
-    <div class="sg"><div class="sp"></div>ลงชื่อ ........................................ ผู้อนุมัติ<br>(<?= h(($sign['approver_name'] ?? '') ?: str_repeat('.', 40)) ?>)<br><?= h(($sign['approver_position'] ?? '') ?: 'สถิติจังหวัดขอนแก่น') ?><br>วันที่ ........ / ................ / ........</div>
+</div>
+
+<div class="paper">
+  <div class="pg">-๒-</div>
+  <div class="ln"><span>ได้รับพัสดุคืนถูกต้อง ครบถ้วน สมบูรณ์เรียบร้อยแล้ว เมื่อวันที่</span><span class="fill c"><?= $rd ?></span>
+    <span>เดือน</span><span class="fill c m"><?= $rm ?></span><span>พ.ศ.</span><span class="fill c"><?= $ry ?></span></div>
+  <div class="sign-two" style="margin-top:6mm">
+    <?= $sign('ผู้ส่งคืน', $loan['borrower_name'], (string)$loan['borrower_position'], $returned ? $dateLine($returned) : '') ?>
+    <?php $byReceiver = $returned && $loan['receiver_name'];   // คืนแล้ว = ผู้ที่บันทึกรับคืน · ยังไม่คืน = ผู้ให้ยืมตามตั้งค่า ?>
+    <?= $sign('ผู้รับคืน', $byReceiver ? (string)$loan['receiver_name'] : $cfg['loan_lender_name'],
+              $byReceiver ? (string)$loan['receiver_position'] : $cfg['loan_lender_position'], $returned ? $dateLine($returned) : '') ?>
   </div>
+  <div class="note">หมายเหตุ : โปรดอ่านข้อกำหนดและแนวปฏิบัติในการยืม-คืน</div>
+  <div class="rules">
+    <h3>ข้อกำหนดการยืม-คืน</h3>
+    <p>๑. การยืมควรระบุเหตุผลความจำเป็นที่ต้องการใช้งานทุกครั้ง และยืมเพื่อประโยชน์ในทางราชการเท่านั้น</p>
+    <p>๒. ผู้ยืมมีหน้าที่รับผิดชอบต่อทรัพย์สินที่ได้ยืมไว้ใช้งาน เสมือนหนึ่งเป็นทรัพย์สินของผู้ใช้ยืมเอง ไม่ให้เกิดความเสียหาย หรือสูญหาย</p>
+    <p>๓. ผู้ยืมมีหน้าที่ต้องชดใช้ความเสียหายในกรณีที่ทรัพย์สินชำรุด หรือสูญหาย ตามมูลค่าของทรัพย์สิน หากความเสียหายนั้นเกิดจากความประมาทของผู้ยืม</p>
+    <p>๔. ผู้ยืมต้องไม่ให้ผู้อื่นยืมทรัพย์สินที่ตนเองได้ยืมมาไม่ว่ากรณีใดๆ เว้นแต่การยืมนั้นได้รับการอนุมัติเป็นลายลักษณ์อักษรจากผู้มีอำนาจอนุมัติแล้วเท่านั้น</p>
+    <p>๕. ทรัพย์สินที่ผู้ยืมไปใช้งาน มีไว้ใช้เพื่อประโยชน์ของทางราชการเท่านั้น ห้ามมิให้ผู้ยืมนำทรัพย์สินไปใช้อย่างอื่น นอกเหนือจากที่หน่วยงานกำหนด
+      หรือทำให้เกิดความเสียหายที่เกิดจากการละเมิดดังกล่าวให้ถือเป็นความผิดส่วนบุคคล โดยผู้ยืมต้องรับผิดต่อความเสียหายที่เกิดขึ้นนั้น</p>
+    <p>๖. ผู้ยืมจะต้องกำหนดระยะเวลาการยืมให้ชัดเจน และจะต้องนำมาคืนภายในระยะเวลาที่กำหนด</p>
+    <p>๗. กรณีมีความจำเป็นต้องใช้งานต่อ ให้ดำเนินการส่งคืนตามระยะเวลาที่กำหนดให้เรียบร้อยก่อน แล้วจัดทำบันทึกขอยืมและกำหนดระยะเวลาการยืมใหม่</p>
+  </div>
+  <div class="foot"></div>
 </div>
 </body>
 </html>
