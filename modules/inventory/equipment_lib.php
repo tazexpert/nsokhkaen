@@ -288,3 +288,32 @@ function inv_find_user(string $v, string $role = 'ผู้ยืม'): array
     }
     return [null, $list ? 'ชื่อ' . $role . ' "' . $v . '" มีหลายบัญชี — ใช้ชื่อผู้ใช้แทน' : 'ไม่พบ' . $role . ' "' . $v . '" ในรายชื่อผู้ใช้'];
 }
+
+/* ---------- รูปครุภัณฑ์ใช้ร่วมกันตามยี่ห้อ + รุ่น ---------- */
+
+/** id ครุภัณฑ์อื่นที่ยี่ห้อ + รุ่นเดียวกัน (ไม่สนตัวพิมพ์/ช่องว่างหัวท้าย) — ไม่ระบุทั้งยี่ห้อและรุ่น = ไม่มี */
+function eq_same_model_ids(?string $brand, ?string $model, int $exceptId = 0): array
+{
+    $b = mb_strtolower(trim((string)$brand));
+    $m = mb_strtolower(trim((string)$model));
+    if ($b === '' && $m === '') {
+        return [];
+    }
+    $st = db()->prepare("SELECT id FROM inv_equipment WHERE LOWER(TRIM(COALESCE(brand, ''))) = ? AND LOWER(TRIM(COALESCE(model, ''))) = ? AND id <> ?");
+    $st->execute([$b, $m, $exceptId]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** ลบไฟล์รูปเมื่อไม่มีครุภัณฑ์ใดใช้แล้ว (รูปอาจใช้ร่วมกันหลายรายการ) */
+function eq_delete_image_if_unused(?string $path): void
+{
+    if (!$path) {
+        return;
+    }
+    $st = db()->prepare('SELECT COUNT(*) FROM inv_equipment WHERE image_path = ?');
+    $st->execute([$path]);
+    if (!(int)$st->fetchColumn()) {
+        delete_upload($path);
+    }
+}
+

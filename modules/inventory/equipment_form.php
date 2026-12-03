@@ -1,5 +1,9 @@
 <?php
-/** เพิ่ม/แก้ไข/ลบ ครุภัณฑ์ (ผู้ดูแลระบบวัสดุและครุภัณฑ์) */
+/**
+ * เพิ่ม/แก้ไข/ลบ ครุภัณฑ์ (ผู้ดูแลระบบวัสดุและครุภัณฑ์)
+ *   รูปภาพ: ใส่รูปใหม่ → ใช้กับครุภัณฑ์ยี่ห้อ + รุ่นเดียวกันทั้งหมด (เลือกได้) · เพิ่มใหม่ไม่ใส่รูป → ใช้รูปของรุ่นเดียวกันที่มีอยู่
+ *   ไฟล์รูปใช้ร่วมกัน → ลบไฟล์เมื่อไม่มีรายการใดใช้แล้ว (eq_delete_image_if_unused)
+ */
 require_once __DIR__ . '/bootstrap.php';
 $me = require_module(INV_MODULE, 'admin');
 $pdo = db();
@@ -26,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('equipment_view?id=' . $id);
         }
         $pdo->prepare('DELETE FROM inv_equipment WHERE id = ?')->execute([$id]);
-        delete_upload($e['image_path']);
+        eq_delete_image_if_unused($e['image_path']);
         audit_log('equipment_delete', '#' . $id . ' ' . ($e['asset_no'] ?? '') . ' ' . $e['model'], INV_MODULE);
         flash('ลบครุภัณฑ์เรียบร้อยแล้ว (ประวัติการยืมยังเก็บไว้ในใบยืม)');
         redirect('equipment');
@@ -89,9 +93,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'storage_location' => $e['storage_location'] ?: null, 'note' => $e['note'] ?: null,
             'assigned_user_id' => $e['assigned_user_id'],
         ];
+        $oldImage = $e['image_path'];
         if ($newImage || post('remove_image')) {
-            delete_upload($e['image_path']);
             $data['image_path'] = $newImage;
+        } elseif (!$id && !$oldImage) {                     // เพิ่มใหม่ไม่ใส่รูป → ใช้รูปของรุ่นเดียวกัน
+            $sib = eq_same_model_ids($data['brand'], $data['model']);
+            if ($sib) {
+                $data['image_path'] = $pdo->query('SELECT image_path FROM inv_equipment WHERE image_path IS NOT NULL AND id IN (' . implode(',', $sib) . ') ORDER BY updated_at DESC LIMIT 1')->fetchColumn() ?: null;
+            }
         }
         $cols = array_keys($data);
         if ($id) {
@@ -106,12 +115,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id = (int)$pdo->lastInsertId();
             audit_log('equipment_create', '#' . $id . ' ' . ($data['asset_no'] ?? ''), INV_MODULE);
         }
-        flash('บันทึกข้อมูลครุภัณฑ์เรียบร้อยแล้ว');
+        if ($newImage) {
+            $shared = 0;
+            if (post('image_all')) {                         // ใช้รูปนี้กับยี่ห้อ + รุ่นเดียวกันทั้งหมด
+                $sib = eq_same_model_ids($data['brand'], $data['model'], $id);
+                if ($sib) {
+                    $in = implode(',', $sib);
+                    $olds = $pdo->query("SELECT DISTINCT image_path FROM inv_equipment WHERE image_path IS NOT NULL AND id IN ($in)")->fetchAll(PDO::FETCH_COLUMN);
+                    $up = $pdo->prepare("UPDATE inv_equipment SET image_path = ? WHERE id IN ($in)");
+                    $up->execute([$newImage]);
+                    $shared = $up->rowCount();
+                    foreach ($olds as $o) {
+                        eq_delete_image_if_unused($o);
+                    }
+                }
+            }
+            if ($shared) {
+                audit_log('equipment_image_all', '#' . $id . ' ' . trim($data['brand'] . ' ' . $data['model']) . ' → ' . $shared . ' รายการ', INV_MODULE);
+            }
+        }
+        if ($oldImage && $oldImage !== ($data['image_path'] ?? $oldImage)) {
+            eq_delete_image_if_unused($oldImage);
+        }
+        flash('บันทึกข้อมูลครุภัณฑ์เรียบร้อยแล้ว' . (!empty($shared) ? ' · ใช้รูปใหม่กับครุภัณฑ์ยี่ห้อ/รุ่นเดียวกันอีก ' . $shared . ' รายการ' : ''));
         redirect(post('save_new') ? 'equipment_form' : 'equipment_view?id=' . $id);
     }
 }
 
 $types = equipment_types();
+$sameModel = count(eq_same_model_ids($e['brand'], $e['model'], (int)$id));   // ครุภัณฑ์อื่นที่ยี่ห้อ + รุ่นเดียวกัน
 $users = array_column(sort_staff($pdo->query('SELECT id, username, sort_order, full_name, position FROM core_users WHERE is_active = 1 OR id = ' . (int)$e['assigned_user_id'])->fetchAll()), 'full_name', 'id');   // [id => ชื่อ] เรียงตามลำดับตำแหน่ง
 $locations = $pdo->query('SELECT name FROM inv_storage_locations ORDER BY name')->fetchAll(PDO::FETCH_COLUMN);
 $pageTitle = $id ? 'แก้ไขครุภัณฑ์' : 'เพิ่มครุภัณฑ์';
@@ -169,6 +201,10 @@ require __DIR__ . '/header.php';
         <?php endif; ?>
         <input type="file" name="image" accept="image/*" class="form-control" data-preview="imgPreview">
         <div id="imgPreview" class="preview-grid mt-2"></div>
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="image_all" value="1" id="imgAll" checked>
+          <label class="form-check-label small" for="imgAll">ใส่รูปใหม่ให้ครุภัณฑ์ยี่ห้อ/รุ่นเดียวกันทั้งหมดด้วย
+            <?php if ($sameModel): ?><span class="text-muted">(อีก <?= $sameModel ?> รายการ)</span><?php endif; ?></label></div>
+        <?php if (!$id): ?><div class="form-text">ไม่ใส่รูป → ใช้รูปของครุภัณฑ์ยี่ห้อ/รุ่นเดียวกันที่มีอยู่ให้อัตโนมัติ</div><?php endif; ?>
       </div>
     </div>
   </div>
