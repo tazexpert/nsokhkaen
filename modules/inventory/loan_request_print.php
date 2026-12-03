@@ -95,22 +95,23 @@ th{font-weight:normal;text-align:center;vertical-align:middle;height:11.9mm}
 td.c{text-align:center}
 tbody tr{height:7.6mm}
 /* หมายเลขพัสดุ: ไม่ตัดกลางเลข (ต้นฉบับอยู่บรรทัดเดียว) — ย่อระยะตัวอักษรเล็กน้อยให้พอดีช่อง */
-td.an{padding:.6mm .5mm;letter-spacing:-.25pt;overflow-wrap:normal;word-break:keep-all}
+td.an{padding:.6mm .5mm;letter-spacing:-.25pt;overflow-wrap:anywhere}   /* เลขยาวขึ้นบรรทัดใหม่ที่ - หรือ / (<wbr>) ไม่ล้นช่อง */
 p{margin:0}
 .just{text-indent:15mm;text-align:justify}
 .just u{text-decoration:underline}
 /* ลงชื่อ */
 .sg{width:76mm}
-.sg.wide{width:92mm;margin-right:-16.8mm}
-.sg.wide .fill{white-space:nowrap}   /* ตำแหน่งผู้อนุมัติยาว — ล้นขอบขวาเหมือนต้นฉบับ */
-.sg .fill{white-space:normal;overflow:visible}
+.sg .fill{white-space:nowrap;overflow:visible}   /* ไม่ตัดบรรทัด — ถ้ายาวเกินช่อง สคริปต์ท้ายหน้าย่อตัวอักษรให้พอดี */
 .sg-l .lb{flex:none}
 .sg-more{padding-left:14mm}
+.sg-more .fill{text-align:center}   /* ตำแหน่งบรรทัดที่ 2 เป็นต้นไป จัดกึ่งกลางใต้บรรทัดแรก */
 .sg-n{padding-left:16mm;padding-right:14mm}
 .sg-n .nm{text-align:center}
 .sign-right{display:flex;justify-content:flex-end;margin-top:2.8mm}
 .sign-right .sg{width:75mm;margin-right:0}
-.sign-two{display:flex;justify-content:space-between;gap:6mm;margin-top:10.5mm;margin-left:2.5mm}
+/* ผู้ให้ยืม | ผู้อนุมัติ (และผู้ส่งคืน | ผู้รับคืน) แบ่งครึ่ง 50:50 ภายในขอบซ้าย-ขวา */
+.sign-two{display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:10.5mm}
+.sign-two .sg{width:auto;min-width:0}
 .pg{text-align:center;margin-top:.5mm}
 .p2-ret{margin-top:5.7mm}
 .p2-sign{margin-top:4.7mm;margin-left:0}
@@ -148,7 +149,7 @@ p{margin:0}
     <?php for ($i = 0; $i < $rows; $i++): $it = $items[$i] ?? null; ?>
       <?php if ($it): ?>
       <tr><td class="c"><?= $t($i + 1) ?></td><td><?= h($it['item_name']) ?></td><td><?= $t($it['brand_model']) ?></td>
-        <td><?= $t($it['serial_number']) ?></td><td class="an"><?= $t($it['asset_no']) ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
+        <td><?= $t($it['serial_number']) ?></td><td class="an"><?= preg_replace('~([-/])~u', '$1<wbr>', $t($it['asset_no'])) ?></td><td class="c"><?= $t((int)$it['quantity']) ?></td></tr>
       <?php else: ?><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><?php endif; ?>
     <?php endfor; ?>
     </tbody>
@@ -189,5 +190,21 @@ p{margin:0}
   </div>
   <img src="<?= INV_URL ?>assets/img/nso-footer.png" class="foot" alt="">   <?php /* <img> ไม่ใช่ background — พิมพ์ออกแม้ไม่เปิด "กราฟิกพื้นหลัง" */ ?>
 </div>
+<script>
+// จัดให้พอดีหน้า: (1) ช่องลงชื่อ/ตำแหน่งที่ยาวเกินช่อง ย่อตัวอักษรทีละน้อย (ไม่ต่ำกว่า 12pt)
+// (2) ถ้าเนื้อหาเกินแผ่น A4 ลดระยะห่างก่อนแถวลงชื่อ (ผู้ให้ยืม | ผู้อนุมัติ)
+function fitPage() {
+  document.querySelectorAll('.sg .fill').forEach(function (f) {
+    var pt = 16;
+    while (f.scrollWidth > f.clientWidth + 1 && pt > 12) { pt -= 0.5; f.style.fontSize = pt + 'pt'; }
+  });
+  document.querySelectorAll('.paper').forEach(function (pg) {
+    var st = pg.querySelector('.sign-two'), mm = 10.5;
+    while (st && pg.scrollHeight > pg.clientHeight + 1 && mm > 2) { mm -= 0.5; st.style.marginTop = mm + 'mm'; }
+  });
+}
+// วัดหลังโหลดฟอนต์ Sarabun เสร็จ (ถ้าวัดก่อน ฟอนต์สำรองกว้างกว่า → ย่อเกินจำเป็น)
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fitPage);
+</script>
 </body>
 </html>
