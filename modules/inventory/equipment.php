@@ -144,12 +144,14 @@ require __DIR__ . '/header.php';
   </div>
   <?php endforeach; ?>
 </div>
-<?php foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
+<?php $mcColors = ['#2563eb', '#ea580c', '#059669', '#7c3aed', '#db2777', '#0891b2', '#ca8a04', '#4f46e5', '#dc2626', '#0d9488'];   // สีการ์ดรายรุ่น (วนต่อเนื่องทุกหมวด)
+$mcI = 0;
+foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
 <div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?> text-primary"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
 <div class="row g-3 mb-4" data-reveal>
   <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
-    <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>">
+    <<?= $tag ?><?= $isAdmin ? ' href="equipment_group?g=' . $i . '"' : '' ?> class="tm-card<?= $isAdmin ? ' tm-link' : '' ?>" style="--mc:<?= $mcColors[$mcI++ % count($mcColors)] ?>">
       <span class="tm-photo"><?php if ($m['image']): ?><img src="<?= h(upload_url($m['image'])) ?>" alt="" loading="lazy"><?php else: ?><i class="bi <?= h($m['icon']) ?>"></i><?php endif; ?></span>
       <span class="min-w-0 flex-grow-1">
         <span class="d-flex align-items-baseline gap-2"><span class="tm-name text-truncate"><?= h($m['label']) ?></span>
@@ -166,17 +168,22 @@ require __DIR__ . '/header.php';
 </div>
 <?php endforeach; ?>
 <style>
-.tm-card{height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem;border-radius:14px;background:var(--bs-body-bg,#fff);
-  border:1px solid var(--bs-border-color,#e5e7eb);box-shadow:0 3px 10px rgba(15,23,42,.05);color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
-.tm-link:hover,.tm-link:focus-visible{color:inherit;transform:translateY(-2px);box-shadow:0 8px 20px rgba(15,23,42,.1)}
-.tm-photo{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--bs-border-color,#e5e7eb);display:grid;place-items:center;overflow:hidden;background:#fff;color:#adb5bd;font-size:1.4rem}
+.tm-card{--mc:#2563eb;height:100%;display:flex;gap:.75rem;align-items:flex-start;padding:.7rem .8rem .7rem .9rem;border-radius:14px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--mc) 14%,#fff),color-mix(in srgb,var(--mc) 5%,#fff));
+  border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);border-left:6px solid var(--mc);
+  box-shadow:0 3px 10px color-mix(in srgb,var(--mc) 12%,transparent);color:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
+.tm-link:hover,.tm-link:focus-visible{color:inherit;transform:translateY(-2px);box-shadow:0 8px 20px color-mix(in srgb,var(--mc) 25%,transparent)}
+.tm-card .tm-name{color:color-mix(in srgb,var(--mc) 75%,#000)}
+.tm-card .text-primary{color:var(--mc)!important}
+.tm-photo{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid color-mix(in srgb,var(--mc) 30%,#fff);display:grid;place-items:center;overflow:hidden;background:#fff;color:#adb5bd;font-size:1.4rem}
 .tm-photo img{width:100%;height:100%;object-fit:contain;padding:3px}
 .tm-name{font-weight:700}
 .tm-names{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.35rem}
-.tm-nm{font-size:.78rem;padding:.05rem .5rem;border-radius:999px;background:#eff6ff;color:#1d4ed8;white-space:nowrap}
-.tm-nm.is-over{background:#fee2e2;color:#b91c1c;font-weight:600}
+.tm-nm{font-size:.78rem;padding:.05rem .5rem;border-radius:999px;background:#fff;color:color-mix(in srgb,var(--mc) 80%,#000);
+  border:1px solid color-mix(in srgb,var(--mc) 35%,#fff);white-space:nowrap}
+.tm-nm.is-over{background:#dc2626;color:#fff;border-color:#dc2626;font-weight:600}
 @media (prefers-reduced-motion:reduce){.tm-card{transition:none}.tm-link:hover{transform:none}}
-@media print{.tm-card{box-shadow:none;break-inside:avoid}}
+@media print{.tm-card{box-shadow:none;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .eq-tile{display:block;height:100%;border-radius:16px;padding:1rem 1.15rem;color:#fff;text-decoration:none;background:var(--tg);
   box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 30%,transparent);transition:transform .15s,box-shadow .15s}
 .eq-tile-link:hover,.eq-tile-link:focus-visible{color:#fff;transform:translateY(-2px);box-shadow:0 10px 24px color-mix(in srgb,var(--tc) 40%,transparent)}
