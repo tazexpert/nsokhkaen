@@ -147,7 +147,8 @@ require __DIR__ . '/header.php';
 <?php $mcColors = ['#2563eb', '#ea580c', '#059669', '#7c3aed', '#db2777', '#0891b2', '#ca8a04', '#4f46e5', '#dc2626', '#0d9488'];   // สีการ์ดรายรุ่น (วนต่อเนื่องทุกหมวด)
 $mcI = 0;
 foreach ($modelSections as $secTid => $secModels): $secName = trim(preg_replace('/\s*\(.*?\)\s*/u', ' ', $types[$secTid] ?? '')); ?>
-<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?> text-primary"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
+<?php $secColor = $tileColors[array_key_first(array_filter($models, fn($x) => $x['level'] === 'type' && $x['type_id'] === $secTid)) % 6][0];   // สีเดียวกับการ์ดประเภทด้านบน ?>
+<div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0 fw-bold" style="color:<?= $secColor ?>"><i class="bi <?= eq_type_icon($types[$secTid] ?? '') ?>"></i> <?= h($secName) ?>แยกตามรุ่น</h2></div>
 <div class="row g-3 mb-4" data-reveal>
   <?php $n = 0; foreach ($secModels as $i => $m): $tag = $isAdmin ? 'a' : 'div'; ?>
   <div class="col-md-6 col-xl-4 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
