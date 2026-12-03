@@ -50,7 +50,7 @@ foreach ($summary as $s) {
 
 $link = fn(array $f) => 'equipment?' . http_build_query(array_filter($f)) . '#list';
 
-// ---------- สรุปการยืม 4 กลุ่ม (คลิกการ์ด → equipment_group) ----------
+// ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ แล้วแท็บเล็ตตามยี่ห้อ (คลิกการ์ด → equipment_group) ----------
 $models = eq_loan_groups($activeLoans);
 
 // ---------- รายการ ----------
@@ -97,14 +97,19 @@ require __DIR__ . '/header.php';
 <?php if ($models): ?>
 <div class="d-flex align-items-center mb-2"><h2 class="h6 mb-0"><i class="bi bi-box-arrow-up-right text-primary"></i> สรุปการยืม</h2>
   <?php if ($isAdmin): ?><span class="ms-auto small text-muted no-print">คลิกการ์ดเพื่อดูรายละเอียดและผู้ยืม</span><?php endif; ?></div>
-<div class="row g-3 mb-4" data-reveal>
-  <?php $tileColors = [   // สีเดียวกับการ์ดแดชบอร์ดระบบงบประมาณ [สีหลัก, ไล่สี]
+<?php $tileColors = [   // สีเดียวกับการ์ดแดชบอร์ดระบบงบประมาณ [สีหลัก, ไล่สี]
       ['#2563eb', 'linear-gradient(135deg, #1d4ed8, #3b82f6)'], ['#ea580c', 'linear-gradient(135deg, #c2410c, #f97316)'],
-      ['#059669', 'linear-gradient(135deg, #047857, #10b981)'], ['#0891b2', 'linear-gradient(135deg, #0e7490, #06b6d4)']];
-  foreach ($models as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; [$tc, $tg] = $tileColors[$i % 4]; ?>
-  <div class="col-sm-6 col-xl-3 reveal-item" style="--d:<?= $i * 70 ?>ms">
+      ['#059669', 'linear-gradient(135deg, #047857, #10b981)'], ['#0891b2', 'linear-gradient(135deg, #0e7490, #06b6d4)'],
+      ['#7c3aed', 'linear-gradient(135deg, #6d28d9, #8b5cf6)'], ['#db2777', 'linear-gradient(135deg, #be185d, #ec4899)']];
+  foreach (['type' => ['bi-collection', 'ตามประเภทครุภัณฑ์'], 'brand' => ['bi-tablet', 'แท็บเล็ตตามยี่ห้อ']] as $lv => [$lvIco, $lvName]):
+    $sec = array_filter($models, fn($m) => $m['level'] === $lv);
+    if (!$sec) { continue; } ?>
+<div class="small fw-semibold text-muted mb-2"><i class="bi <?= $lvIco ?>"></i> <?= $lvName ?></div>
+<div class="row g-3 mb-3" data-reveal>
+  <?php $n = 0; foreach ($sec as $i => $m): $pct = $m['total'] ? round($m['borrowed'] / $m['total'] * 100) : 0; [$tc, $tg] = $tileColors[($lv === 'brand' ? $n + 2 : $n) % 6]; ?>
+  <div class="col-sm-6 col-xl-3 reveal-item" style="--d:<?= $n++ * 70 ?>ms">
     <<?= $isAdmin ? 'a href="equipment_group?g=' . $i . '"' : 'div' ?> class="eq-tile<?= $isAdmin ? ' eq-tile-link' : '' ?>" style="--tc:<?= $tc ?>;--tg:<?= $tg ?>">
-      <div class="t-label"><span class="t-ico"><i class="bi <?= $m['label'] === 'โน้ตบุ๊ค' ? 'bi-laptop' : 'bi-tablet' ?>"></i></span>
+      <div class="t-label"><span class="t-ico"><i class="bi <?= h($m['icon']) ?>"></i></span>
         <span class="text-truncate"><?= h($m['label']) ?></span>
         <span class="ms-auto t-sub" title="<?= h(implode(', ', array_keys($m['models']))) ?>"><?= count($m['models']) ?> รุ่น</span></div>
       <div class="d-flex gap-3 mt-2 eq-tile-nums">
@@ -118,6 +123,8 @@ require __DIR__ . '/header.php';
   </div>
   <?php endforeach; ?>
 </div>
+<?php endforeach; ?>
+<div class="mb-4"></div>
 <style>
 .eq-tile{display:block;height:100%;border-radius:16px;padding:1rem 1.15rem;color:#fff;text-decoration:none;background:var(--tg);
   box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 30%,transparent);transition:transform .15s,box-shadow .15s}

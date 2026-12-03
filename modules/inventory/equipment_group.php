@@ -19,6 +19,7 @@ require __DIR__ . '/header.php';
 ?>
 <ul class="nav nav-pills mb-3 no-print">
   <?php foreach ($groups as $i => $x): ?>
+    <?php if ($i > 0 && $x['level'] !== $groups[$i - 1]['level']): ?><li class="nav-item vr mx-2"></li><?php endif; ?>
     <li class="nav-item"><a class="nav-link<?= $i === $gi ? ' active' : '' ?>" href="equipment_group?g=<?= $i ?>"><?= h($x['label']) ?>
       <span class="badge <?= $i === $gi ? 'text-bg-light' : 'text-bg-secondary' ?> ms-1"><?= (int)$x['borrowed'] ?>/<?= (int)$x['total'] ?></span></a></li>
   <?php endforeach; ?>
@@ -39,7 +40,7 @@ require __DIR__ . '/header.php';
 </div>
 
 <div class="card mb-4">
-  <div class="card-header"><strong><i class="bi bi-tablet"></i> แยกตามรุ่น (<?= count($g['models']) ?> รุ่น)</strong></div>
+  <div class="card-header"><strong><i class="bi <?= h($g['icon']) ?>"></i> แยกตามรุ่น (<?= count($g['models']) ?> รุ่น)</strong></div>
   <div class="table-responsive">
     <table class="table align-middle mb-0" data-reveal>
       <thead><tr><th>รุ่น</th><th class="text-center">ปีงบ</th><th class="text-center">ทั้งหมด</th><th class="text-center text-primary">ยืมอยู่</th>

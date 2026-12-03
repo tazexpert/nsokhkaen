@@ -125,10 +125,11 @@ function equipment_types(): array
 }
 
 /**
- * สรุปการยืม 4 กลุ่ม (หน้าครุภัณฑ์ / equipment_group)
- *   Samsung Galaxy Tab · โน้ตบุ๊ค (ทุกยี่ห้อ) · แท็บเล็ต Lenovo · แท็บเล็ต Microsoft
- * คืน [[label, filter (ตัวกรองรายการครุภัณฑ์), total, borrowed, available, other (เสีย/รอจำหน่าย),
- *       models => [ชื่อรุ่น => [total, borrowed, available, other, fy]], loans => [...], free => [เลขครุภัณฑ์]], ...]
+ * สรุปการยืม (การ์ดหน้าครุภัณฑ์ + หน้า equipment_group) — 2 ระดับ
+ *   1) ตามประเภทครุภัณฑ์ (level 'type'): ประเภทที่เคยมีการยืม + โน้ตบุ๊ค/แท็บเล็ต
+ *   2) แท็บเล็ตตามยี่ห้อ (level 'brand'): จากคำแรกของยี่ห้อ เช่น Samsung / Lenovo / Microsoft — เรียงจำนวนมากก่อน
+ *   ครุภัณฑ์แท็บเล็ต 1 ชิ้นนับทั้งในการ์ดประเภทและการ์ดยี่ห้อ
+ *   คืน [index => ['label', 'level', 'icon', 'filter', 'models', 'total', 'borrowed', 'available', 'other', 'loans', 'free']]
  */
 function eq_loan_groups(?array $activeLoans = null): array
 {
@@ -136,50 +137,59 @@ function eq_loan_groups(?array $activeLoans = null): array
     $types = equipment_types();
     $isTablet = fn($t) => (bool)preg_match('/tablet|แท็บเล็ต/iu', (string)$t);
     $isNotebook = fn($t) => (bool)preg_match('/notebook|โน้ตบุ๊[คก]/iu', (string)$t);
-    $typeIdOf = fn(callable $f) => array_key_first(array_filter($types, $f)) ?: null;
-    $defs = [   // [ชื่อการ์ด, เงื่อนไข, ตัวกรองลิงก์ "ดูรายการ"]
-        ['Samsung Galaxy Tab', fn($r) => $isTablet($r['type_name']) && stripos((string)$r['brand'], 'samsung') !== false && stripos((string)$r['model'], 'galaxy tab') !== false,
-            ['q' => 'Galaxy Tab', 'type' => $typeIdOf($isTablet)]],
-        ['โน้ตบุ๊ค', fn($r) => $isNotebook($r['type_name']), ['type' => $typeIdOf($isNotebook)]],
-        ['แท็บเล็ต Lenovo', fn($r) => $isTablet($r['type_name']) && stripos((string)$r['brand'], 'lenovo') !== false, ['q' => 'Lenovo', 'type' => $typeIdOf($isTablet)]],
-        ['แท็บเล็ต Microsoft', fn($r) => $isTablet($r['type_name']) && stripos((string)$r['brand'], 'microsoft') !== false, ['q' => 'Microsoft', 'type' => $typeIdOf($isTablet)]],
-    ];
-    $out = [];
-    foreach ($defs as $gi => [$label, , $f]) {
-        $out[$gi] = ['label' => $label, 'filter' => array_filter($f), 'models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0,
-                     'loans' => [], 'free' => []];
-    }
-    $today = date('Y-m-d');
-    foreach (db()->query('SELECT e.id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, t.name AS type_name
-        FROM inv_equipment e LEFT JOIN inv_equipment_types t ON t.id = e.type_id ORDER BY e.asset_no') as $r) {
-        foreach ($defs as $gi => [, $match]) {
-            if (!$match($r)) {
-                continue;
-            }
-            $g = &$out[$gi];
-            $mdl = trim($r['brand'] . ' ' . $r['model']) ?: '(ไม่ระบุรุ่น)';
-            $md = &$g['models'][$mdl];
-            $md ??= ['total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'fy' => 0];
-            $md['fy'] = max($md['fy'], (int)$r['fiscal_year']);
-            $g['total']++;
-            $md['total']++;
-            if ($loan = $activeLoans[(int)$r['id']] ?? null) {
-                $k = 'borrowed';
-                $g['loans'][] = ['name' => $loan['borrower_name'], 'ref' => loan_ref($loan), 'loan_id' => (int)$loan['loan_id'],
-                                 'due' => $loan['due_date'], 'over' => $loan['due_date'] < $today, 'asset' => $r['asset_no'] ?: '-',
-                                 'equipment_id' => (int)$r['id'], 'model' => $mdl];
-            } elseif ($r['status'] === 'normal') {
-                $k = 'available';
-                $g['free'][] = ['asset' => $r['asset_no'] ?: '(ยังไม่มีเลข)', 'equipment_id' => (int)$r['id'], 'model' => $mdl];
-            } else {
-                $k = 'other';
-            }
-            $g[$k]++;
-            $md[$k]++;
-            unset($g, $md);
-            break;
+    $iconOf = fn($t) => $isTablet($t) ? 'bi-tablet' : ($isNotebook($t) ? 'bi-laptop' : (preg_match('/คอมพิวเตอร์|PC|desktop/iu', (string)$t) ? 'bi-pc-display' : (preg_match('/พิมพ์|printer/iu', (string)$t) ? 'bi-printer' : 'bi-box-seam')));
+    // ประเภทที่ให้ยืม: เคยมีรายการยืม หรือเป็นโน้ตบุ๊ค/แท็บเล็ต
+    $loanTypes = array_map('intval', db()->query('SELECT DISTINCT e.type_id FROM inv_loan_items li JOIN inv_equipment e ON e.id = li.equipment_id WHERE e.type_id IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN));
+    $blank = fn(string $label, string $level, string $icon, array $filter) => ['label' => $label, 'level' => $level, 'icon' => $icon, 'filter' => array_filter($filter),
+        'models' => [], 'total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'loans' => [], 'free' => []];
+    $typeGroups = [];
+    foreach ($types as $tid => $t) {
+        $name = is_array($t) ? ($t['name'] ?? '') : (string)$t;
+        if (in_array((int)$tid, $loanTypes, true) || $isTablet($name) || $isNotebook($name)) {
+            $typeGroups[(int)$tid] = $blank($name, 'type', $iconOf($name), ['type' => (int)$tid]);
         }
     }
+    $brandGroups = [];
+    $today = date('Y-m-d');
+    $add = function (array &$g, array $r, string $mdl) use ($activeLoans, $today) {
+        $md = &$g['models'][$mdl];
+        $md ??= ['total' => 0, 'borrowed' => 0, 'available' => 0, 'other' => 0, 'fy' => 0];
+        $md['fy'] = max($md['fy'], (int)$r['fiscal_year']);
+        $g['total']++;
+        $md['total']++;
+        if ($loan = $activeLoans[(int)$r['id']] ?? null) {
+            $k = 'borrowed';
+            $g['loans'][] = ['name' => $loan['borrower_name'], 'ref' => loan_ref($loan), 'loan_id' => (int)$loan['loan_id'],
+                             'due' => $loan['due_date'], 'over' => $loan['due_date'] < $today, 'asset' => $r['asset_no'] ?: '-',
+                             'equipment_id' => (int)$r['id'], 'model' => $mdl];
+        } elseif ($r['status'] === 'normal') {
+            $k = 'available';
+            $g['free'][] = ['asset' => $r['asset_no'] ?: '(ยังไม่มีเลข)', 'equipment_id' => (int)$r['id'], 'model' => $mdl];
+        } else {
+            $k = 'other';
+        }
+        $g[$k]++;
+        $md[$k]++;
+    };
+    foreach (db()->query('SELECT e.id, e.type_id, e.brand, e.model, e.status, e.asset_no, e.fiscal_year, t.name AS type_name
+        FROM inv_equipment e LEFT JOIN inv_equipment_types t ON t.id = e.type_id ORDER BY e.asset_no') as $r) {
+        $tid = (int)$r['type_id'];
+        if (!isset($typeGroups[$tid])) {
+            continue;
+        }
+        $mdl = trim($r['brand'] . ' ' . $r['model']) ?: '(ไม่ระบุรุ่น)';
+        $add($typeGroups[$tid], $r, $mdl);
+        if ($isTablet($r['type_name'])) {                       // แท็บเล็ต → การ์ดตามยี่ห้อ (คำแรกของยี่ห้อ)
+            $brand = trim(preg_split('/\s+/u', trim((string)$r['brand']))[0] ?? '');
+            $bk = mb_strtolower($brand) ?: '-';
+            $brandGroups[$bk] ??= $blank('แท็บเล็ต ' . ($brand !== '' ? $brand : '(ไม่ระบุยี่ห้อ)'), 'brand', 'bi-tablet',
+                ['type' => $tid] + ($brand !== '' ? ['q' => $brand] : []));
+            $add($brandGroups[$bk], $r, $mdl);
+        }
+    }
+    $typeGroups = array_filter($typeGroups, fn($g) => $g['total'] > 0);
+    uasort($brandGroups, fn($a, $b) => [$b['total'], $a['label']] <=> [$a['total'], $b['label']]);
+    $out = array_values(array_merge(array_values($typeGroups), array_values($brandGroups)));
     foreach ($out as &$g) {
         uasort($g['models'], fn($a, $b) => [$b['fy'], $b['total']] <=> [$a['fy'], $a['total']]);   // รุ่นใหม่ก่อน
         usort($g['loans'], fn($a, $b) => [$a['due'], $a['name']] <=> [$b['due'], $b['name']]);     // ใกล้ครบกำหนดก่อน
