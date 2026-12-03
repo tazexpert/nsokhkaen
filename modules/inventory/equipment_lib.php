@@ -233,7 +233,7 @@ function eq_loan_groups(?array $activeLoans = null): array
         $brandIdx[$bk] = count($types) + $n;
     }
     foreach ($models as $m) {
-        $m['parent'] = $brandIdx[$m['brand_key']] ?? null;
+        $m['parent'] = $m['brand_key'] !== null ? ($brandIdx[$m['brand_key']] ?? null) : null;   // เฉพาะแท็บเล็ต (PHP 8.5: ห้ามใช้ null เป็น key)
         $out[] = $m;
     }
     foreach ($out as &$g) {
