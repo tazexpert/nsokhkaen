@@ -38,8 +38,10 @@ foreach ($st->fetchAll() as $r) {
                                'over' => $r['due_date'] < $today, 'items' => []];
     $loans[$r['loan_id']]['items'][] = $r;
 }
-$nBorrow = array_sum(array_map(fn($l) => count($l['items']), $loans));
-$nOver = array_sum(array_map(fn($l) => $l['over'] ? count($l['items']) : 0, $loans));
+// นับเฉพาะครุภัณฑ์ในทะเบียน (ไม่นับอุปกรณ์ประกอบ เช่น เมาส์ สายชาร์จ)
+$nEq = fn(array $l) => count(array_filter($l['items'], fn($r) => $r['equipment_id']));
+$nBorrow = array_sum(array_map($nEq, $loans));
+$nOver = array_sum(array_map(fn($l) => $l['over'] ? $nEq($l) : 0, $loans));
 
 // การ์ดครุภัณฑ์ 1 ชิ้น
 $eqCard = function (array $e, int $k) {
