@@ -19,18 +19,18 @@ if (isset($_GET['export'])) {
     header('Content-Disposition: attachment; filename="equipment_' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");   // BOM ให้ Excel อ่านภาษาไทยถูก
-    fputcsv($out, ['รายงานครุภัณฑ์ พ.ศ ' . ((int)date('Y') + 543)]);
-    fputcsv($out, [ORG_NAME]);
+    csv_put($out, ['รายงานครุภัณฑ์ พ.ศ ' . ((int)date('Y') + 543)]);
+    csv_put($out, [ORG_NAME]);
     $groups = [];
     foreach ($rows as $r) {
         $groups[$r['type_name'] ?? 'ไม่ระบุประเภท'][] = $r;
     }
     foreach ($groups as $type => $items) {
-        fputcsv($out, [$type . ' (จำนวน ' . count($items) . ' เครื่อง)']);
-        fputcsv($out, ['ที่', 'เลขครุภัณฑ์', 'ประเภทครุภัณฑ์', 'ยี่ห้อ', 'รุ่น (Model)', 'ปีงบ', 'อายุ', 'หมายเหตุ', 'หมายเลขเครื่อง', 'สภาพการใช้งาน', 'ผู้ยืม/ผู้ถือครอง']);
+        csv_put($out, [$type . ' (จำนวน ' . count($items) . ' เครื่อง)']);
+        csv_put($out, ['ที่', 'เลขครุภัณฑ์', 'ประเภทครุภัณฑ์', 'ยี่ห้อ', 'รุ่น (Model)', 'ปีงบ', 'อายุ', 'หมายเหตุ', 'หมายเลขเครื่อง', 'สภาพการใช้งาน', 'ผู้ยืม/ผู้ถือครอง']);
         foreach ($items as $i => $r) {
             $l = $loans[(int)$r['id']] ?? null;
-            fputcsv($out, [$i + 1, $r['asset_no'], $r['type_name'], $r['brand'], $r['model'], $r['fiscal_year'],
+            csv_put($out, [$i + 1, $r['asset_no'], $r['type_name'], $r['brand'], $r['model'], $r['fiscal_year'],
                 equipment_age($r['fiscal_year'] ? (int)$r['fiscal_year'] : null), $r['note'], $r['serial_number'],
                 EQ_STATUS[$r['status']][0], $l ? $l['borrower_name'] . ' (ยืม)' : ($r['assigned_name'] ?? '')]);
         }

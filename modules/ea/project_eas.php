@@ -204,9 +204,9 @@ if (($_GET['export'] ?? '') === 'csv') {
     $staff = ea_staff();
     $out = ea_csv_start('ea_' . $project['code'] . ($round ? '_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', $round) : '') . '_' . date('Ymd') . '.csv');
     // รูปแบบเดียวกับไฟล์ EA_Report (นำเข้ากลับได้ที่ "นำเข้า EA โครงการ") + คอลัมน์การติดตามงาน
-    fputcsv($out, array_merge(EA_REPORT_HEAD, ['รหัส EA', 'รอบ/งวด', 'ผู้รับผิดชอบ', 'สถานะ', 'วันที่สำรวจเสร็จ', 'หมายเหตุ']));
+    csv_put($out, array_merge(EA_REPORT_HEAD, ['รหัส EA', 'รอบ/งวด', 'ผู้รับผิดชอบ', 'สถานะ', 'วันที่สำรวจเสร็จ', 'หมายเหตุ']));
     foreach ($st as $r) {
-        fputcsv($out, array_merge(ea_report_row($r, $project['code']), ['="' . $r['ea_code'] . '"', $r['round_label'],
+        csv_put($out, array_merge(ea_report_row($r, $project['code']), ['="' . $r['ea_code'] . '"', $r['round_label'],
             $r['assigned_user_id'] ? ($staff[(int)$r['assigned_user_id']]['full_name'] ?? '') : '', EA_STATUSES[$r['status']][0] ?? $r['status'],
             $r['done_at'] ? thai_date(substr($r['done_at'], 0, 10)) : '', $r['pe_note']]));
     }

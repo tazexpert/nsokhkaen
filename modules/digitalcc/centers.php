@@ -66,7 +66,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="digitalcc_centers_' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['รหัสศูนย์', 'อำเภอ', 'ตำบล', 'รหัสไปรษณีย์', 'ภาค', 'ชื่อศูนย์ดิจิทัลชุมชน', 'ที่ตั้งศูนย์',
+    csv_put($out, ['รหัสศูนย์', 'อำเภอ', 'ตำบล', 'รหัสไปรษณีย์', 'ภาค', 'ชื่อศูนย์ดิจิทัลชุมชน', 'ที่ตั้งศูนย์',
                    'ชื่อ - นามสกุล (ผู้ดูแล ศูนย์)', 'เบอร์ติดต่อ', 'lat', 'long']);
     foreach ($rows as $r) {
         $people = $staff[(int)$r['id']] ?? [];
@@ -77,7 +77,7 @@ if (($_GET['export'] ?? '') === 'csv') {
             $r['address'],
         ], fn($v) => trim($v) !== ''));
         $phones = array_values(array_filter(array_map(fn($p) => trim($p['phone']), $people)));
-        fputcsv($out, [
+        csv_put($out, [
             $r['code'], $r['district'], $r['subdistrict'], $r['postcode'],
             in_array($r['province'], $isan, true) ? 'ตะวันออกเฉียงเหนือ' : '',
             $r['name'], $location,

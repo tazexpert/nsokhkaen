@@ -165,9 +165,9 @@ function bud_csv(string $filename, array $head, array $rows): void
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     $f = fopen('php://output', 'w');
     fwrite($f, "\xEF\xBB\xBF");
-    fputcsv($f, $head);
+    csv_put($f, $head);
     foreach ($rows as $r) {
-        fputcsv($f, $r);
+        csv_put($f, $r);
     }
     fclose($f);
     exit;

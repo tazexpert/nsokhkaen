@@ -13,6 +13,15 @@ function js_attr($s): string
     return h(json_encode((string)$s, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP));
 }
 
+/**
+ * เขียนแถว CSV — ระบุ $escape = '' (ตามมาตรฐาน RFC 4180) เพื่อไม่ให้ PHP 8.4+ แจ้ง Deprecated
+ * (ใช้แทน fputcsv ทุกที่ในระบบ)
+ */
+function csv_put($fh, array $row, string $sep = ','): int|false
+{
+    return fputcsv($fh, $row, $sep, '"', '');
+}
+
 function h($s): string
 {
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');

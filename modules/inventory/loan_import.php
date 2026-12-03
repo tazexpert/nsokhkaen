@@ -17,14 +17,14 @@ if (isset($_GET['template'])) {
     header('Content-Disposition: attachment; filename="loan_import_template.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, LOAN_IMPORT_HEADERS);
+    csv_put($out, LOAN_IMPORT_HEADERS);
     $be = fn($d) => date('j/n/', strtotime($d)) . ((int)date('Y', strtotime($d)) + 543);
     $sample = $pdo->query("SELECT asset_no FROM inv_equipment WHERE status = 'normal' AND asset_no IS NOT NULL ORDER BY id LIMIT 3")->fetchAll(PDO::FETCH_COLUMN);
     $sample += ['1105-0954-0293/68', '1105-0970-0625/68', '1105-0970-0624/68'];
     // แถว 2–3 ผู้ยืม/วันที่/เลขที่หนังสือเดียวกัน → รวมเป็นรายการยืมเดียว (2 ชิ้น)
-    fputcsv($out, [$sample[0], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+30 days'), 'ขก 0035/1234', 'ปฏิบัติงานตรวจสอบโครงการ']);
-    fputcsv($out, [$sample[1], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+7 days'), 'ขก 0035/1235', 'ลงพื้นที่สำรวจ']);
-    fputcsv($out, [$sample[2], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+7 days'), 'ขก 0035/1235', 'ลงพื้นที่สำรวจ']);
+    csv_put($out, [$sample[0], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+30 days'), 'ขก 0035/1234', 'ปฏิบัติงานตรวจสอบโครงการ']);
+    csv_put($out, [$sample[1], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+7 days'), 'ขก 0035/1235', 'ลงพื้นที่สำรวจ']);
+    csv_put($out, [$sample[2], 'ชื่อ-นามสกุล หรือชื่อผู้ใช้ของผู้ยืม', $be('today'), $be('+7 days'), 'ขก 0035/1235', 'ลงพื้นที่สำรวจ']);
     fclose($out);
     exit;
 }

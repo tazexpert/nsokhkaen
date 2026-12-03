@@ -634,7 +634,7 @@ function ea_read_table(string $path, string $ext, ?string &$sheetName = null): a
     fwrite($fh, $text);
     rewind($fh);
     $rows = [];
-    while (($r = fgetcsv($fh, 0, $delim)) !== false) {
+    while (($r = fgetcsv($fh, 0, $delim, '"', '')) !== false) {
         $rows[] = array_map(fn($v) => (string)$v, $r);
     }
     fclose($fh);

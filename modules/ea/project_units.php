@@ -94,10 +94,10 @@ foreach ($pdo->query('SELECT id, full_name FROM core_users') as $u) {
 
 if (($_GET['export'] ?? '') === 'csv') {
     $out = ea_csv_start('units_' . $project['code'] . '_' . preg_replace('/[^\p{L}\p{N}_-]+/u', '_', $round) . '_' . date('Ymd') . '.csv');
-    fputcsv($out, ['ที่', 'โครงการ', 'รอบ/งวด', 'คำนำหน้า', 'ชื่อสถานประกอบการ', 'EA', 'รหัส EA', 'หมู่ที่', 'เลขที่', 'ถนน', 'ตำบล', 'อำเภอ',
+    csv_put($out, ['ที่', 'โครงการ', 'รอบ/งวด', 'คำนำหน้า', 'ชื่อสถานประกอบการ', 'EA', 'รหัส EA', 'หมู่ที่', 'เลขที่', 'ถนน', 'ตำบล', 'อำเภอ',
                    'ผู้ปฏิบัติงาน', 'สถานะ', 'วันที่สำรวจเสร็จ', 'หมายเหตุ']);
     foreach ($rows as $r) {
-        fputcsv($out, [$r['seq'], $project['code'], $r['round_label'], $r['prefix'], $r['name'], $r['ea_no'] !== '' ? '="' . $r['ea_no'] . '"' : '',
+        csv_put($out, [$r['seq'], $project['code'], $r['round_label'], $r['prefix'], $r['name'], $r['ea_no'] !== '' ? '="' . $r['ea_no'] . '"' : '',
                        $r['ea_code'] ? '="' . $r['ea_code'] . '"' : '', $r['moo'], $r['house_no'], $r['road'], $r['tambon_name'], $r['district_name'],
                        $r['assigned_user_id'] ? ($names[(int)$r['assigned_user_id']] ?? '') : '', EA_STATUSES[$r['status']][0] ?? $r['status'],
                        $r['done_at'] ? thai_date(substr($r['done_at'], 0, 10)) : '', $r['note']]);

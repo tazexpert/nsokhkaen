@@ -20,9 +20,9 @@ if (($_GET['export'] ?? '') === 'csv') {
     $st = $pdo->prepare('SELECT a.* FROM ea_areas a' . $whereSql . ' ORDER BY a.ea_code');
     $st->execute($params);
     $out = ea_csv_start('ea_khonkaen_' . date('Ymd') . '.csv');
-    fputcsv($out, array_merge(EA_CSV_HEAD, ['สถานะ']));
+    csv_put($out, array_merge(EA_CSV_HEAD, ['สถานะ']));
     foreach ($st as $r) {
-        fputcsv($out, array_merge(ea_csv_row($r), [$r['is_active'] ? 'ใช้งาน' : 'เลิกใช้']));
+        csv_put($out, array_merge(ea_csv_row($r), [$r['is_active'] ? 'ใช้งาน' : 'เลิกใช้']));
     }
     fclose($out);
     exit;

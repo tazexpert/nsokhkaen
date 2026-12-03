@@ -18,11 +18,11 @@ if (($_GET['export'] ?? '') === 'audit') {
     header('Content-Disposition: attachment; filename="audit_log_' . date('Ymd_His') . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['id', 'เวลา', 'ชื่อผู้ใช้', 'ชื่อ-สกุล', 'ระบบ', 'การกระทำ', 'รายละเอียด', 'IP']);
+    csv_put($out, ['id', 'เวลา', 'ชื่อผู้ใช้', 'ชื่อ-สกุล', 'ระบบ', 'การกระทำ', 'รายละเอียด', 'IP']);
     $st = db()->query('SELECT a.id, a.created_at, u.username, u.full_name, a.module_key, a.action, a.detail, a.ip
                        FROM core_audit_log a LEFT JOIN core_users u ON u.id = a.user_id ORDER BY a.id');
     while ($r = $st->fetch(PDO::FETCH_NUM)) {
-        fputcsv($out, $r);
+        csv_put($out, $r);
     }
     fclose($out);
     exit;
