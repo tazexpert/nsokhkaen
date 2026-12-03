@@ -48,7 +48,7 @@ foreach ($summary as $s) {
     }
 }
 
-$link = fn(array $f) => 'equipment?' . http_build_query(array_filter($f)) . '#list';
+$link = fn(array $f) => 'equipment?' . (http_build_query(array_filter($f)) ?: 'all=1') . '#list';   // ไม่มีตัวกรอง (รวมทั้งหมด) → all=1 แสดงตารางทันที
 
 // ---------- สรุปการยืม: ตามประเภทครุภัณฑ์ + แท็บเล็ตแยกตามรุ่น (คลิกการ์ด → equipment_group?g=index) ----------
 $models = eq_loan_groups($activeLoans);
