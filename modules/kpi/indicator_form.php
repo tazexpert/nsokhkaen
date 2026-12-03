@@ -292,29 +292,29 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
       </div>
     </div>
     <div class="col-xl-5 d-flex flex-column gap-3">
-      <div class="card flex-grow-1">
-        <div class="card-header"><strong><i class="bi bi-people"></i> ผู้ปฏิบัติ</strong></div>
-        <div class="card-body">
+      <div class="card">
+        <div class="card-header d-flex align-items-center gap-2 kpi-fold" role="button" data-bs-toggle="collapse" data-bs-target="#foldUsers" aria-expanded="true"><strong class="text-nowrap"><i class="bi bi-people"></i> ผู้ปฏิบัติ</strong> <span class="kpi-fold-sum small text-muted text-truncate" data-sum="Users"></span><span class="ms-auto small text-muted text-nowrap kpi-fold-btn"><span class="t-hide">ซ่อน</span><span class="t-show">แสดง</span> <i class="bi bi-chevron-up"></i></span></div>
+        <div class="collapse show" id="foldUsers"><div class="card-body">
           <?= kpi_user_picker('users', $users, 'kpiUsers') ?>
           <div class="form-text">มอบผู้ปฏิบัติรายกิจกรรมได้ในเกณฑ์การให้คะแนนด้านล่าง (เลือกจากผู้ปฏิบัติที่นี่) · กิจกรรมที่ไม่เลือก = ผู้ปฏิบัติทุกคน</div>
-        </div>
+        </div></div>
       </div>
       <?php if ($hasCheck): ?>
       <div class="card">
-        <div class="card-header"><strong><i class="bi bi-search"></i> ผู้ตรวจงาน</strong> <span class="small text-muted">(ไม่บังคับ)</span></div>
-        <div class="card-body">
+        <div class="card-header d-flex align-items-center gap-2 kpi-fold" role="button" data-bs-toggle="collapse" data-bs-target="#foldCheckers" aria-expanded="true"><strong class="text-nowrap"><i class="bi bi-search"></i> ผู้ตรวจงาน</strong> <span class="kpi-fold-sum small text-muted text-truncate" data-sum="Checkers"></span><span class="ms-auto small text-muted text-nowrap kpi-fold-btn"><span class="t-hide">ซ่อน</span><span class="t-show">แสดง</span> <i class="bi bi-chevron-up"></i></span></div>
+        <div class="collapse show" id="foldCheckers"><div class="card-body">
           <?= kpi_user_picker('checkers', $checkers, 'kpiCheckers') ?>
           <div class="form-text">ขั้นตอน: ผู้ปฏิบัติบันทึกครบถ้วน → <b>ผู้ตรวจงาน</b>ตรวจสอบข้อมูล (ผ่าน / ส่งกลับแก้ไข) → ผู้อนุมัติข้อมูลอนุมัติ · ไม่เลือกผู้ตรวจงาน = ข้ามขั้นตรวจ · มอบรายกิจกรรมได้ด้านล่าง (ไม่เลือก = ทุกคน)</div>
-        </div>
+        </div></div>
       </div>
       <?php endif; ?>
       <?php if ($hasApv): ?>
       <div class="card">
-        <div class="card-header"><strong><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล</strong></div>
-        <div class="card-body">
+        <div class="card-header d-flex align-items-center gap-2 kpi-fold" role="button" data-bs-toggle="collapse" data-bs-target="#foldApprovers" aria-expanded="true"><strong class="text-nowrap"><i class="bi bi-patch-check"></i> ผู้อนุมัติข้อมูล</strong> <span class="kpi-fold-sum small text-muted text-truncate" data-sum="Approvers"></span><span class="ms-auto small text-muted text-nowrap kpi-fold-btn"><span class="t-hide">ซ่อน</span><span class="t-show">แสดง</span> <i class="bi bi-chevron-up"></i></span></div>
+        <div class="collapse show" id="foldApprovers"><div class="card-body">
           <?= kpi_user_picker('approvers', $approvers, 'kpiApprovers') ?>
           <div class="form-text">บันทึก "อนุมัติข้อมูลแล้ว" พร้อมวันที่อนุมัติ หลังผู้ตรวจงานตรวจสอบผ่าน · ผู้ควบคุมตัวชี้วัดและสถิติจังหวัด (หรือผู้รักษาราชการแทน) ดูภาพรวมและได้รับแจ้งทุกขั้น · ไม่เลือก = ผู้ควบคุมตัวชี้วัดอนุมัติ (แบบเดิม) · มอบรายกิจกรรมได้ด้านล่าง (ไม่เลือก = ทุกคน)</div>
-        </div>
+        </div></div>
       </div>
       <?php endif; ?>
     </div>
@@ -420,6 +420,20 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
   });
   picker.addEventListener('pickchange', e => { people.users = e.detail; ready.users = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'users')); });
   pickerC?.addEventListener('pickchange', e => { people.checkers = e.detail; ready.checkers = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'checkers')); });
+  // ซ่อน/แสดงกล่องผู้ปฏิบัติ / ผู้ตรวจงาน / ผู้อนุมัติข้อมูล — แสดงรายชื่อที่เลือกบนหัวกล่องตอนซ่อน · จำสถานะไว้ในเบราว์เซอร์
+  const sums = { kpiUsers: 'Users', kpiCheckers: 'Checkers', kpiApprovers: 'Approvers' };
+  Object.entries(sums).forEach(([pid, key]) => {
+    const box = document.getElementById('fold' + key), sum = document.querySelector('[data-sum="' + key + '"]');
+    if (!box) return;
+    document.getElementById(pid)?.addEventListener('pickchange', e => {
+      sum.textContent = e.detail.length ? e.detail.length + ' คน: ' + e.detail.map(p => first(p.name)).join(', ') : '(ยังไม่เลือก)';
+    });
+    let hidden = false;
+    try { hidden = localStorage.getItem('kpiFold' + key) === '0'; } catch (e) {}
+    if (hidden) { box.classList.remove('show'); box.previousElementSibling.setAttribute('aria-expanded', 'false'); }
+    box.addEventListener('shown.bs.collapse', () => { try { localStorage.setItem('kpiFold' + key, '1'); } catch (e) {} });
+    box.addEventListener('hidden.bs.collapse', () => { try { localStorage.setItem('kpiFold' + key, '0'); } catch (e) {} });
+  });
   pickerA?.addEventListener('pickchange', e => { people.approvers = e.detail; ready.approvers = true; levels.querySelectorAll('.kpi-act').forEach(a => chipsOf(a, 'approvers')); });
   if (!levels.children.length) document.getElementById('addLevel').click();
   sum();

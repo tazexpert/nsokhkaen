@@ -25,6 +25,14 @@
 .kpi-subform.review { background: #f0fdf4; border-color: #bbf7d0; }
 .kpi-subform.check { background: #f0f9ff; border-color: #bae6fd; }
 .kpi-subform.approve { background: #ecfdf5; border-color: #6ee7b7; }
+/* หัวกล่องผู้ปฏิบัติ/ผู้ตรวจงาน/ผู้อนุมัติข้อมูล (ซ่อน/แสดงได้) — ชื่อที่เลือกแสดงเฉพาะตอนซ่อน */
+.kpi-fold { cursor: pointer; user-select: none; }
+.kpi-fold .kpi-fold-sum, .kpi-fold .t-show { display: none; }
+.kpi-fold[aria-expanded="false"] .kpi-fold-sum, .kpi-fold[aria-expanded="false"] .t-show { display: inline; }
+.kpi-fold[aria-expanded="false"] .t-hide { display: none; }
+.kpi-fold .bi-chevron-up { display: inline-block; transition: transform .2s; }
+.kpi-fold[aria-expanded="false"] .bi-chevron-up { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .kpi-fold .bi-chevron-up { transition: none; } }
 /* ขั้นตอน ผู้ปฏิบัติ → ผู้ตรวจงาน → ผู้อนุมัติข้อมูล (วันที่บันทึกของแต่ละขั้น) */
 .kpi-steps { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: .5rem .75rem; background: #f8fafc; border-radius: 10px; }
 .kpi-step { display: flex; align-items: flex-start; gap: .5rem; flex: 1 1 14rem; }
