@@ -235,9 +235,9 @@ $levelBox = function (string $L, array $l, string $acts) use ($num): string {
 <?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('h', $errors)) ?></div><?php endif; ?>
 <form method="post" id="kpiForm">
   <?= csrf_field() ?>
-  <div class="row g-3 mb-3">
+  <div class="row g-3 mb-3 align-items-start"><!-- การ์ดข้อมูลตัวชี้วัดสูงคงที่ ไม่ยืดตามกล่องฝั่งขวาที่ซ่อน/แสดง -->
     <div class="col-xl-7">
-      <div class="card h-100">
+      <div class="card">
         <div class="card-header"><strong><i class="bi bi-bullseye"></i> ข้อมูลตัวชี้วัด</strong></div>
         <div class="card-body row g-3">
           <div class="col-sm-4"><label class="form-label">ปีงบประมาณ</label>
