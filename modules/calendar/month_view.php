@@ -91,6 +91,10 @@ $today = date('Y-m-d');
     <h2 class="h5 mb-0 mx-1"><?= h(thai_month_long((int)date('n', $ts))) ?> <?= (int)date('Y', $ts) + 543 ?></h2>
     <a href="<?= h($qs(['m' => $next])) ?>" class="btn btn-light btn-sm"><i class="bi bi-chevron-right"></i></a>
     <a href="<?= h($qs(['m' => date('Y-m')])) ?>" class="btn btn-outline-secondary btn-sm">เดือนนี้</a>
+    <?php // ค้นหากิจกรรม (ชื่อกิจกรรม/สถานที่ ทุกช่วงวันที่) → ตารางกิจกรรม ?>
+    <form action="<?= h($calBase) ?>list" class="no-print" role="search"><input type="hidden" name="all" value="1"><?php if ($mine): ?><input type="hidden" name="mine" value="1"><?php endif; ?>
+      <div class="input-group input-group-sm"><input type="search" name="q" class="form-control" placeholder="ค้นหาชื่อกิจกรรม / สถานที่" aria-label="ค้นหากิจกรรม" required style="width:14rem">
+        <button class="btn btn-light" title="ค้นหา"><i class="bi bi-search"></i></button></div></form>
     <div class="btn-group btn-group-sm ms-auto<?= $guest ? ' invisible' : '' ?>">
       <a href="<?= h($qs(['mine' => null])) ?>" class="btn btn-outline-primary<?= $mine ? '' : ' active' ?>">ทุกคน</a>
       <a href="<?= h($qs(['mine' => 1])) ?>" class="btn btn-outline-primary<?= $mine ? ' active' : '' ?>">เฉพาะงานของฉัน</a>

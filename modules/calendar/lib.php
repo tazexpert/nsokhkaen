@@ -87,8 +87,11 @@ function cal_is_private(array $e): bool
     return ($e['visibility'] ?? 'public') === 'private';
 }
 
-/** กิจกรรมที่คาบเกี่ยวช่วงวันที่ ($userId = เฉพาะที่ผู้ใช้นั้นรับผิดชอบ · $withDuty = false ไม่รวมเวรสำนักงาน) — กรองกิจกรรมส่วนตัวของผู้อื่นออกเสมอ */
-function cal_events_between(string $from, string $to, ?int $userId = null, bool $withDuty = true, bool $withGuard = true): array
+/**
+ * กิจกรรมที่คาบเกี่ยวช่วงวันที่ ($userId = เฉพาะที่ผู้ใช้นั้นรับผิดชอบ · $withDuty = false ไม่รวมเวรสำนักงาน) — กรองกิจกรรมส่วนตัวของผู้อื่นออกเสมอ
+ * $q = ค้นหาจากชื่อกิจกรรม/สถานที่ (เว้นวรรค = ต้องพบทุกคำ) · $limit = จำนวนสูงสุด (0 = ไม่จำกัด)
+ */
+function cal_events_between(string $from, string $to, ?int $userId = null, bool $withDuty = true, bool $withGuard = true, string $q = '', int $limit = 0): array
 {
     [$visSql, $visParams] = cal_visible_sql();
     $sql = 'SELECT e.*, u.full_name AS created_by_name FROM cal_events e LEFT JOIN core_users u ON u.id = e.created_by
@@ -98,7 +101,12 @@ function cal_events_between(string $from, string $to, ?int $userId = null, bool 
         $sql .= ' AND EXISTS (SELECT 1 FROM cal_event_users eu WHERE eu.event_id = e.id AND eu.user_id = ?)';
         $params[] = $userId;
     }
-    $st = db()->prepare($sql . ' ORDER BY e.event_date, e.start_time IS NOT NULL, e.start_time, e.id');
+    foreach (array_slice(preg_split('/\s+/u', trim($q), -1, PREG_SPLIT_NO_EMPTY), 0, 5) as $w) {
+        $like = '%' . addcslashes(mb_substr($w, 0, 100), '%_\\') . '%';
+        $sql .= ' AND (e.title LIKE ? OR e.location LIKE ?)';
+        array_push($params, $like, $like);
+    }
+    $st = db()->prepare($sql . ' ORDER BY e.event_date, e.start_time IS NOT NULL, e.start_time, e.id' . ($limit > 0 ? ' LIMIT ' . $limit : ''));
     $st->execute($params);
     return $st->fetchAll();
 }
