@@ -40,6 +40,7 @@ function plan_leave_codes(array $codes): array
 {
     return array_filter($codes, fn($c) => $c['kind'] === 'leave');
 }
+const PLAN_NO_CHANGE = 'ไม่มีการเปลี่ยนแปลง';        // บันทึกแผนโดยไม่แก้ช่องใด — ไม่แจ้งเตือนผู้ดูแล
 const PLAN_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
 /** รหัสงานทั้งหมด [id => row]: โครงการ (เรียงตามลำดับ) + เวรศาลากลาง (id = PLAN_GUARD_ID) */
@@ -83,6 +84,66 @@ function plan_ym(?string $m): array
 function plan_month_text(int $y, int $m): string
 {
     return PLAN_MONTHS[$m - 1] . ' ' . ($y + 543);
+}
+
+/**
+ * สรุปการเปลี่ยนแปลงระหว่างแผนเดิมของเดือนกับรายการใหม่ (เรียกก่อน plan_save) — ใช้ในบันทึกการใช้งานและการแจ้งเตือนผู้ดูแลปฏิทิน
+ * คืน '' = ไม่มีการเปลี่ยนแปลง · เช่น "นาย ก (วันที่ 3, 5) · นาง ข (เพิ่มรายชื่อ)"
+ */
+function plan_change_summary(int $y, int $m, array $people): string
+{
+    $key = fn($uid, $name) => $uid ? 'u' . (int)$uid : 'n' . preg_replace('/\s+/u', ' ', trim((string)$name));
+    $norm = function (array $cells): array {
+        $out = [];
+        foreach ($cells as $d => $ids) {
+            $ids = array_values(array_unique(array_map('intval', (array)$ids)));
+            sort($ids);
+            if ($ids) {
+                $out[(int)$d] = $ids;
+            }
+        }
+        return $out;
+    };
+    $old = [];
+    $names = [];
+    if ($plan = plan_get($y, $m)) {
+        $cells = plan_cells((int)$plan['id']);
+        foreach (plan_people((int)$plan['id']) as $pp) {
+            $k = $key($pp['user_id'], $pp['name']);
+            $old[$k] = $norm($cells[(int)$pp['id']] ?? []);
+            $names[$k] = $pp['name'];
+        }
+    }
+    $parts = [];
+    $seen = [];
+    foreach ($people as $p) {
+        $k = $key($p['user_id'] ?? null, $p['name'] ?? '');
+        $seen[$k] = true;
+        $name = preg_replace('/\s+/u', ' ', trim((string)($names[$k] ?? $p['name'] ?? '')));
+        $new = $norm($p['cells'] ?? []);
+        if (!array_key_exists($k, $old)) {
+            if ($plan || $new) {
+                $parts[] = $name . ' (' . trim(($plan ? 'เพิ่มรายชื่อ ' : '') . ($new ? 'วันที่ ' . implode(', ', array_keys($new)) : '')) . ')';
+            }
+            continue;
+        }
+        $days = [];
+        foreach (array_unique(array_merge(array_keys($old[$k]), array_keys($new))) as $d) {
+            if (($old[$k][$d] ?? []) !== ($new[$d] ?? [])) {
+                $days[] = $d;
+            }
+        }
+        if ($days) {
+            sort($days);
+            $parts[] = $name . ' (วันที่ ' . implode(', ', $days) . ')';
+        }
+    }
+    foreach ($old as $k => $_) {
+        if (!isset($seen[$k])) {
+            $parts[] = $names[$k] . ' (นำรายชื่อออก)';
+        }
+    }
+    return mb_strimwidth(implode(' · ', $parts), 0, 320, '…');
 }
 
 function plan_get(int $y, int $m): ?array

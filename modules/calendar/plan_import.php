@@ -57,9 +57,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $people[] = ['user_id' => $uid, 'name' => $p['name'], 'cells' => $p['cells']];
         }
         if (!$errors) {
+            $changes = plan_change_summary($y, $m, $people);
             $r = plan_save($y, $m, $people, plan_get($y, $m)['note'] ?? null, (int)$me['id']);
             unset($_SESSION[$sessKey]);
-            audit_log('cal_plan_import', 'นำเข้าแผนการปฏิบัติงาน ' . plan_month_text($y, $m) . ' จาก ' . $data['file'] . ' (' . count($people) . ' คน)', CAL_MODULE);
+            audit_log('cal_plan_import', 'นำเข้าแผนการปฏิบัติงาน ' . plan_month_text($y, $m) . ' จาก ' . $data['file'] . ' (' . count($people) . ' คน) · ' . ($changes !== '' ? 'เปลี่ยน: ' . $changes : PLAN_NO_CHANGE), CAL_MODULE);
             [$gc, $gu, $gd] = $r['guard'];
             flash('นำเข้าแผนการปฏิบัติงานเดือน' . plan_month_text($y, $m) . ' แล้ว ' . count($people) . ' คน'
                 . ($gc + $gu + $gd ? ' · เวรศาลากลางในปฏิทิน: เพิ่ม ' . $gc . ' วัน ปรับ ' . $gu . ' วัน ลบ ' . $gd . ' วัน' : ''));

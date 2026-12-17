@@ -3,6 +3,8 @@
  * การแจ้งเตือนของระบบปฏิทิน (เรียกจาก core/notifications.php)
  *   ผู้รับผิดชอบ: ได้รับมอบหมาย/กิจกรรมมีการเปลี่ยนแปลง (14 วันล่าสุด) และเตือนกิจกรรมวันนี้/พรุ่งนี้
  *   เวลาปฏิบัติราชการ: ขาดราชการ / ลงเวลาไม่ครบ ใน 45 วันล่าสุด → เตือนเจ้าของให้ทำใบรับรองการมาปฏิบัติราชการ
+ *   ผู้ดูแลปฏิทิน: มีผู้แก้ไข/บันทึก/นำเข้าแผนการปฏิบัติงาน (14 วันล่าสุด · ไม่แจ้งที่ตนเองแก้ และที่ไม่มีการเปลี่ยนแปลง)
+ *     อ่านจากบันทึกการใช้งาน (core_audit_log: cal_plan_self / cal_plan_save / cal_plan_import) — ไม่ต้องเพิ่มตาราง
  */
 return function (array $user): array {
     require_once __DIR__ . '/lib.php';
@@ -47,6 +49,26 @@ return function (array $user): array {
         }
     } catch (PDOException $e) {
         // ยังไม่ได้รัน migration cal_attendance
+    }
+    // ผู้ดูแลปฏิทิน: การแก้ไขแผนการปฏิบัติงาน
+    if (user_can('calendar', 'admin', $user)) {
+        require_once __DIR__ . '/plan_lib.php';
+        $st = db()->prepare("SELECT a.action, a.detail, a.created_at, u.full_name FROM core_audit_log a LEFT JOIN core_users u ON u.id = a.user_id
+            WHERE a.module_key = 'calendar' AND a.action IN ('cal_plan_self', 'cal_plan_save', 'cal_plan_import')
+              AND a.created_at >= ? AND (a.user_id IS NULL OR a.user_id <> ?) AND a.detail NOT LIKE ?
+            ORDER BY a.id DESC LIMIT 20");
+        $st->execute([date('Y-m-d H:i:s', strtotime('-14 days')), (int)$user['id'], '%' . PLAN_NO_CHANGE . '%']);
+        $monthRe = '/(' . implode('|', PLAN_MONTHS) . ') (\d{4})/u';
+        foreach ($st as $a) {
+            $ym = preg_match($monthRe, (string)$a['detail'], $mm)
+                ? sprintf('%04d-%02d', (int)$mm[2] - 543, array_search($mm[1], PLAN_MONTHS, true) + 1) : null;
+            $who = trim(preg_replace('/\s+/u', ' ', (string)$a['full_name'])) ?: 'ผู้ใช้';
+            $what = ['cal_plan_self' => 'แก้ไขแผนของตนเอง', 'cal_plan_save' => 'แก้ไขแผนการปฏิบัติงาน', 'cal_plan_import' => 'นำเข้าแผนการปฏิบัติงาน'][$a['action']];
+            $chg = strpos((string)$a['detail'], 'เปลี่ยน: ') !== false ? substr((string)$a['detail'], strpos((string)$a['detail'], 'เปลี่ยน: ')) : (string)$a['detail'];
+            $out[] = ['title' => $who . ' ' . $what . ($ym ? ' เดือน' . $mm[1] . ' ' . $mm[2] : ''),
+                      'icon' => 'bi-grid-3x3', 'color' => 'info', 'text' => mb_strimwidth($chg, 0, 200, '…'),
+                      'href' => $base . 'plan' . ($ym ? '?m=' . $ym : ''), 'time' => $a['created_at']];
+        }
     }
     return $out;
 };

@@ -121,14 +121,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$found) {
             $full[] = ['user_id' => $myId, 'name' => $me['full_name'], 'cells' => $newCells];
         }
+        $changes = plan_change_summary($y, $m, $full);     // แจ้งเตือนผู้ดูแลปฏิทิน (notifications.php อ่านจากบันทึกการใช้งาน)
         plan_save($y, $m, $full, $plan['note'] ?? null, $myId);
-        audit_log('cal_plan_self', 'แก้ไขแผนการปฏิบัติงานของตนเอง ' . plan_month_text($y, $m), CAL_MODULE);
+        audit_log('cal_plan_self', 'แก้ไขแผนการปฏิบัติงานของตนเอง ' . plan_month_text($y, $m) . ' · ' . ($changes !== '' ? 'เปลี่ยน: ' . $changes : PLAN_NO_CHANGE), CAL_MODULE);
         flash('บันทึกแผนของคุณเดือน' . plan_month_text($y, $m) . ' แล้ว');
         redirect('plan?m=' . $ym);
     }
     if (!$errors) {
+        $changes = plan_change_summary($y, $m, $people);
         $r = plan_save($y, $m, $people, $note !== '' ? $note : null, (int)$me['id']);
-        audit_log('cal_plan_save', 'บันทึกแผนการปฏิบัติงาน ' . plan_month_text($y, $m) . ' (' . count($people) . ' คน)', CAL_MODULE);
+        audit_log('cal_plan_save', 'บันทึกแผนการปฏิบัติงาน ' . plan_month_text($y, $m) . ' (' . count($people) . ' คน) · ' . ($changes !== '' ? 'เปลี่ยน: ' . $changes : PLAN_NO_CHANGE), CAL_MODULE);
         [$gc, $gu, $gd] = $r['guard'];
         flash('บันทึกแผนการปฏิบัติงานเดือน' . plan_month_text($y, $m) . ' แล้ว'
             . ($gc + $gu + $gd ? ' · เวรศาลากลางในปฏิทิน: เพิ่ม ' . $gc . ' วัน ปรับ ' . $gu . ' วัน ลบ ' . $gd . ' วัน' : '')
