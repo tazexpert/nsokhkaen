@@ -112,7 +112,7 @@ function tg_api(string $method, array $params = [], ?string $token = null): arra
         if ($raw === false) {
             $err = curl_error($ch);
         }
-        curl_close($ch);
+        unset($ch);                                  // ปิด handle (curl_close() เลิกใช้ใน PHP 8.5 — ไม่มีผลตั้งแต่ PHP 8.0)
     } else {
         $ctx = ['http' => ['method' => 'POST', 'header' => "Content-Type: application/json\r\n", 'content' => $body,
                            'timeout' => 20, 'ignore_errors' => true]];
