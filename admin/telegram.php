@@ -1,0 +1,244 @@
+<?php
+/**
+ * ตั้งค่าแจ้งเตือนผ่าน Telegram (ผู้ดูแลระบบกลาง) — วิธีตั้งค่าทั้งหมดดู docs/TELEGRAM.md
+ * - Bot token (จาก @BotFather) ตรวจด้วย getMe ก่อนบันทึก · เก็บใน core_settings หรือ define TELEGRAM_BOT_TOKEN ใน config.local.php
+ * - เลือกระบบที่ส่งทาง Telegram (ค่าเริ่มต้น: ปฏิทินการปฏิบัติงาน) และช่วงเวลาเงียบ
+ * - สถานะการทำงานของ Task Scheduler (tools/telegram_cron.php) · ปุ่มส่งเดี๋ยวนี้ · รายชื่อผู้ที่เชื่อมต่อแล้ว
+ */
+require_once __DIR__ . '/../core/bootstrap.php';
+require_superadmin();
+
+$errors = [];
+$ready = tg_ready();
+$fromConfig = defined('TELEGRAM_BOT_TOKEN') && TELEGRAM_BOT_TOKEN;
+$available = tg_available_modules();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    check_csrf();
+    $action = post('action');
+    if ($action === 'save') {
+        $token = post('token');
+        $mods = array_values(array_intersect(array_keys($available), (array)($_POST['modules'] ?? [])));
+        $qFrom = post('quiet_from');
+        $qTo = post('quiet_to');
+        foreach ([$qFrom, $qTo] as $t) {
+            if ($t !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t)) {
+                $errors[] = 'รูปแบบเวลาไม่ถูกต้อง (เช่น 21:00)';
+                break;
+            }
+        }
+        if (($qFrom === '') !== ($qTo === '')) {
+            $errors[] = 'ช่วงเวลาเงียบ: กรอกทั้งเวลาเริ่มและเวลาสิ้นสุด หรือเว้นว่างทั้งคู่';
+        }
+        if (!$mods) {
+            $errors[] = 'กรุณาเลือกอย่างน้อย 1 ระบบ';
+        }
+        if ($token !== '' && !$fromConfig) {
+            if (!preg_match('/^\d{5,}:[A-Za-z0-9_-]{30,}$/', $token)) {
+                $errors[] = 'รูปแบบ Bot token ไม่ถูกต้อง (เช่น 123456789:AAH...)';
+            } else {
+                $me = tg_api('getMe', [], $token);
+                if (empty($me['ok'])) {
+                    $errors[] = 'ตรวจสอบ Bot token ไม่ผ่าน: ' . ($me['description'] ?? 'ไม่ทราบสาเหตุ');
+                }
+            }
+        }
+        if (!$errors) {
+            if ($token !== '' && !$fromConfig) {
+                save_setting('telegram_bot_token', $token);
+                save_setting('telegram_bot_username', (string)($me['result']['username'] ?? ''));
+                save_setting('telegram_update_offset', '0');
+                tg_api('deleteWebhook', [], $token);          // ระบบใช้ getUpdates — ต้องไม่มี webhook ค้าง
+            }
+            save_setting('telegram_enabled', post('enabled') ? '1' : '0');
+            save_setting('telegram_modules', implode(',', $mods));
+            save_setting('telegram_quiet_from', $qFrom);
+            save_setting('telegram_quiet_to', $qTo);
+            audit_log('telegram_settings', 'ตั้งค่า Telegram: ' . ($token !== '' ? 'เปลี่ยน Bot token · ' : '') . 'ระบบ ' . implode(',', $mods)
+                . ' · เงียบ ' . ($qFrom !== '' ? $qFrom . '-' . $qTo : 'ไม่มี') . ' · ' . (post('enabled') ? 'เปิด' : 'ปิด'));
+            flash('บันทึกการตั้งค่า Telegram เรียบร้อยแล้ว');
+            redirect(url('admin/telegram'));
+        }
+    } elseif ($action === 'check_token' && tg_token() !== '') {
+        $me = tg_api('getMe');
+        if (!empty($me['ok'])) {
+            if (!$fromConfig || tg_setting('telegram_bot_username') !== ($me['result']['username'] ?? '')) {
+                save_setting('telegram_bot_username', (string)$me['result']['username']);
+            }
+            flash('เชื่อมต่อ Telegram ได้ — bot: @' . $me['result']['username']);
+        } else {
+            flash('เชื่อมต่อ Telegram ไม่ได้: ' . ($me['description'] ?? ''), 'danger');
+        }
+        redirect(url('admin/telegram'));
+    } elseif ($action === 'run') {
+        $msg = tg_run(true);
+        flash('ส่งเดี๋ยวนี้: ' . $msg, str_starts_with($msg, 'สำเร็จ') ? 'success' : 'danger');
+        redirect(url('admin/telegram'));
+    } elseif ($action === 'remove_token' && !$fromConfig) {
+        save_setting('telegram_bot_token', '');
+        save_setting('telegram_bot_username', '');
+        audit_log('telegram_settings', 'ลบ Bot token');
+        flash('ลบ Bot token แล้ว — หยุดส่งการแจ้งเตือนทาง Telegram');
+        redirect(url('admin/telegram'));
+    } elseif ($action === 'unlink' && $ready) {
+        $uid = (int)post('user_id');
+        tg_unlink($uid);
+        audit_log('telegram_unlink', 'ผู้ดูแลยกเลิกการเชื่อมต่อ Telegram ของผู้ใช้ #' . $uid);
+        flash('ยกเลิกการเชื่อมต่อแล้ว');
+        redirect(url('admin/telegram'));
+    }
+}
+
+$token = tg_token();
+$botUser = tg_setting('telegram_bot_username');
+$enabled = tg_setting('telegram_enabled', '1') === '1';
+$selected = $_SERVER['REQUEST_METHOD'] === 'POST' ? (array)($_POST['modules'] ?? []) : tg_selected_modules();
+$qFrom = $_SERVER['REQUEST_METHOD'] === 'POST' ? post('quiet_from') : tg_setting('telegram_quiet_from', '21:00');
+$qTo = $_SERVER['REQUEST_METHOD'] === 'POST' ? post('quiet_to') : tg_setting('telegram_quiet_to', '07:00');
+$lastRun = tg_setting('telegram_last_run');
+$lastResult = tg_setting('telegram_last_result');
+$linked = [];
+$pending = 0;
+if ($ready) {
+    $linked = sort_staff(db()->query('SELECT u.id, u.username, u.sort_order, u.position, u.full_name, l.tg_name, l.linked_at
+        FROM core_telegram_links l JOIN core_users u ON u.id = l.user_id WHERE l.chat_id IS NOT NULL')->fetchAll());
+    $st = db()->prepare('SELECT COUNT(*) FROM core_telegram_links WHERE chat_id IS NULL AND code_expires > ?');
+    $st->execute([date('Y-m-d H:i:s')]);
+    $pending = (int)$st->fetchColumn();
+}
+$stale = $lastRun && strtotime($lastRun) < time() - 15 * 60;
+$phpExe = stripos(PHP_OS, 'WIN') === 0 ? 'C:\\xampp\\php\\php.exe' : 'php';
+$cronFile = APP_ROOT . DIRECTORY_SEPARATOR . 'tools' . DIRECTORY_SEPARATOR . 'telegram_cron.php';
+
+$pageTitle = 'แจ้งเตือน Telegram';
+$active = 'telegram';
+$bodyClass = trim(($bodyClass ?? '') . ' mod-theme theme-admin');
+require APP_ROOT . '/core/layout/header.php';
+?>
+<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('h', $errors)) ?></div><?php endif; ?>
+<?php if (!$ready): ?>
+  <div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> ยังไม่ได้สร้างตาราง — รัน
+    <code>database/migrations/20261220_core_telegram.sql</code> ก่อน (ดู docs/MIGRATION.md)</div>
+<?php endif; ?>
+<?php if (preg_match('~//(localhost|127\.0\.0\.1)[:/]~i', APP_URL)): ?>
+  <div class="alert alert-warning small"><i class="bi bi-link-45deg"></i> URL ของระบบยังเป็น <code><?= h(APP_URL) ?></code> — ลิงก์ "เปิดในระบบ" ในข้อความ Telegram
+    จะเปิดจากเครื่องอื่นไม่ได้ · แก้ที่ <a href="<?= h(url('admin/settings')) ?>">ตั้งค่าระบบ → URL ของระบบ</a> (เช่น IP ของเซิร์ฟเวอร์)</div>
+<?php endif; ?>
+
+<div class="row g-3 align-items-start">
+  <div class="col-xl-6 d-flex flex-column gap-3">
+<form method="post" class="card">
+  <?= csrf_field() ?><input type="hidden" name="action" value="save">
+  <div class="card-header"><strong><i class="bi bi-telegram"></i> ตั้งค่า Telegram Bot</strong></div>
+  <div class="card-body">
+    <div class="mb-3">
+      <label class="form-label" for="tgToken">Bot token</label>
+      <?php if ($fromConfig): ?>
+        <div class="form-control-plaintext small"><i class="bi bi-file-earmark-lock"></i> กำหนดไว้ในไฟล์ <code>config.local.php</code> (TELEGRAM_BOT_TOKEN)</div>
+      <?php else: ?>
+        <input name="token" id="tgToken" type="password" class="form-control font-monospace" autocomplete="off"
+               placeholder="<?= $token !== '' ? 'ตั้งค่าแล้ว (…' . h(substr($token, -4)) . ') — เว้นว่างถ้าไม่เปลี่ยน' : '123456789:AAH...' ?>">
+        <div class="form-text">ได้จาก <strong>@BotFather</strong> ใน Telegram (คำสั่ง /newbot) — ระบบตรวจกับ Telegram ก่อนบันทึก</div>
+      <?php endif; ?>
+      <?php if ($botUser): ?><div class="small mt-1">bot: <a href="https://t.me/<?= h($botUser) ?>" target="_blank" rel="noopener">@<?= h($botUser) ?></a></div><?php endif; ?>
+    </div>
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" name="enabled" value="1" id="tgEnabled"<?= $enabled ? ' checked' : '' ?>>
+      <label class="form-check-label" for="tgEnabled">เปิดส่งการแจ้งเตือนทาง Telegram</label>
+    </div>
+    <div class="mb-3">
+      <div class="form-label">ระบบที่ส่งการแจ้งเตือน</div>
+      <?php foreach ($available as $k => $name): ?>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="modules[]" value="<?= h($k) ?>" id="tgm_<?= h($k) ?>"<?= in_array($k, $selected, true) ? ' checked' : '' ?>>
+          <label class="form-check-label" for="tgm_<?= h($k) ?>"><?= h($name) ?></label>
+        </div>
+      <?php endforeach; ?>
+      <div class="form-text">ส่งรายการเดียวกับกระดิ่งแจ้งเตือน เฉพาะผู้ที่มีสิทธิ์ในระบบนั้น — ปฏิทิน: ได้รับมอบหมายกิจกรรม · เตือนกิจกรรมวันนี้/พรุ่งนี้
+        · ขาดราชการ/ลงเวลาไม่ครบ · (ผู้ดูแลปฏิทิน) มีผู้แก้ไขแผนการปฏิบัติงาน</div>
+    </div>
+    <div class="mb-1">
+      <div class="form-label">ช่วงเวลาเงียบ (ไม่ส่ง)</div>
+      <div class="d-flex align-items-center gap-2" style="max-width:320px">
+        <input type="time" name="quiet_from" class="form-control" value="<?= h($qFrom) ?>" aria-label="ตั้งแต่">
+        <span>ถึง</span>
+        <input type="time" name="quiet_to" class="form-control" value="<?= h($qTo) ?>" aria-label="ถึง">
+      </div>
+      <div class="form-text">เรื่องที่เกิดในช่วงนี้จะส่งเมื่อพ้นช่วงเวลา · เว้นว่างทั้งคู่ = ส่งได้ตลอด
+        · เตือน "กิจกรรมวันนี้" ส่งตั้งแต่ 06:00 น. (หรือเมื่อพ้นช่วงเวลาเงียบ)</div>
+    </div>
+  </div>
+  <div class="card-footer d-flex flex-wrap gap-2">
+    <button class="btn btn-primary"><i class="bi bi-save"></i> บันทึก</button>
+    <?php if ($token !== '' && !$fromConfig): ?>
+      <button class="btn btn-outline-danger ms-auto" name="action" value="remove_token" formnovalidate
+              onclick="return confirm('ลบ Bot token? ระบบจะหยุดส่งการแจ้งเตือนทาง Telegram')"><i class="bi bi-trash"></i> ลบ token</button>
+    <?php endif; ?>
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-header"><strong><i class="bi bi-clock-history"></i> การทำงานอัตโนมัติ (Task Scheduler)</strong></div>
+  <div class="card-body small">
+    <dl class="row mb-2">
+      <dt class="col-sm-4">ทำงานล่าสุด</dt>
+      <dd class="col-sm-8"><?= $lastRun ? h(thai_date($lastRun)) . ' ' . h(substr($lastRun, 11, 5)) . ' น.' : '<span class="text-muted">ยังไม่เคยทำงาน</span>' ?>
+        <?php if ($stale): ?><span class="badge text-bg-warning">เกิน 15 นาที — ตรวจ Task Scheduler</span><?php endif; ?></dd>
+      <dt class="col-sm-4">ผลล่าสุด</dt>
+      <dd class="col-sm-8<?= str_starts_with($lastResult, 'ผิดพลาด') ? ' text-danger' : '' ?>"><?= h($lastResult ?: '-') ?></dd>
+    </dl>
+    <p class="mb-1">ให้ Windows Task Scheduler รันคำสั่งนี้ทุก 1–5 นาที (รายละเอียดใน <code>docs/TELEGRAM.md</code>):</p>
+    <div class="mb-1">Program/script: <code class="user-select-all"><?= h($phpExe) ?></code></div>
+    <div class="mb-2">Add arguments: <code class="user-select-all">"<?= h($cronFile) ?>"</code></div>
+    <form method="post" class="d-flex flex-wrap gap-2">
+      <?= csrf_field() ?>
+      <button class="btn btn-sm btn-outline-primary" name="action" value="run"<?= $ready && $token !== '' ? '' : ' disabled' ?>>
+        <i class="bi bi-send"></i> รับข้อความ + ส่งการแจ้งเตือนเดี๋ยวนี้</button>
+      <button class="btn btn-sm btn-outline-secondary" name="action" value="check_token"<?= $token !== '' ? '' : ' disabled' ?>>
+        <i class="bi bi-plug"></i> ทดสอบการเชื่อมต่อ Telegram</button>
+    </form>
+    <div class="form-text">ปุ่ม "ส่งเดี๋ยวนี้" ส่งแม้อยู่ในช่วงเวลาเงียบ</div>
+  </div>
+</div>
+  </div>
+
+  <div class="col-xl-6 d-flex flex-column gap-3">
+<div class="card">
+  <div class="card-header d-flex align-items-center"><strong><i class="bi bi-people"></i> ผู้ที่เชื่อมต่อ Telegram แล้ว</strong>
+    <span class="badge text-bg-primary ms-2"><?= count($linked) ?></span>
+    <?php if ($pending): ?><span class="small text-muted ms-auto">รอยืนยันรหัส <?= $pending ?> คน</span><?php endif; ?></div>
+  <?php if (!$linked): ?>
+    <div class="card-body small text-muted">ยังไม่มีผู้เชื่อมต่อ — ผู้ใช้เชื่อมต่อเองได้ที่ <a href="<?= h(url('account#telegram')) ?>">บัญชีผู้ใช้ → แจ้งเตือนผ่าน Telegram</a></div>
+  <?php else: ?>
+    <ul class="list-group list-group-flush">
+      <?php foreach ($linked as $u): ?>
+        <li class="list-group-item d-flex align-items-center gap-2">
+          <div class="flex-grow-1">
+            <div><?= h($u['full_name']) ?></div>
+            <div class="small text-muted"><i class="bi bi-telegram"></i> <?= h($u['tg_name'] ?: '-') ?>
+              · เชื่อมต่อ <?= $u['linked_at'] ? h(thai_date($u['linked_at'])) : '-' ?></div>
+          </div>
+          <form method="post" onsubmit="return confirm('ยกเลิกการเชื่อมต่อ Telegram ของผู้ใช้นี้?')">
+            <?= csrf_field() ?><input type="hidden" name="action" value="unlink"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <button class="btn btn-sm btn-outline-danger" title="ยกเลิกการเชื่อมต่อ"><i class="bi bi-x-lg"></i></button>
+          </form>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+  <?php endif; ?>
+</div>
+<div class="card">
+  <div class="card-header"><strong><i class="bi bi-list-check"></i> ขั้นตอนตั้งค่าโดยย่อ</strong></div>
+  <div class="card-body small">
+    <ol class="mb-0 ps-3">
+      <li>ใน Telegram คุยกับ <strong>@BotFather</strong> → <code>/newbot</code> → ตั้งชื่อ และ username (ลงท้ายด้วย <code>bot</code>) → คัดลอก token</li>
+      <li>วาง token ในช่อง "Bot token" ด้านซ้าย → บันทึก</li>
+      <li>ตั้ง <a href="<?= h(url('admin/settings')) ?>">URL ของระบบ</a> เป็นที่อยู่ที่มือถือเปิดได้ (สำหรับลิงก์ "เปิดในระบบ")</li>
+      <li>ตั้ง Windows Task Scheduler ให้รัน <code>tools\telegram_cron.php</code> ทุก 1–5 นาที</li>
+      <li>เจ้าหน้าที่แต่ละคน: <a href="<?= h(url('account#telegram')) ?>">บัญชีผู้ใช้</a> → "เชื่อมต่อ Telegram" → กด Start ใน Telegram</li>
+    </ol>
+  </div>
+</div>
+  </div>
+</div>
+<?php require APP_ROOT . '/core/layout/footer.php'; ?>

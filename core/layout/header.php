@@ -152,13 +152,14 @@ $navActive = fn(bool $on) => $on ? ' active' : '';
             </ul>
           </li>
         <?php endif; ?>
-        <?php if (!empty($user['is_superadmin'])): $__isAdm = !$module && in_array($active, ['users', 'projects', 'links', 'settings', 'audit'], true); ?>
+        <?php if (!empty($user['is_superadmin'])): $__isAdm = !$module && in_array($active, ['users', 'projects', 'links', 'settings', 'telegram', 'audit'], true); ?>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle<?= $navActive($__isAdm) ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-shield-lock"></i> ผู้ดูแลระบบ</a>
             <ul class="dropdown-menu shadow">
               <li><a class="dropdown-item<?= $navActive(!$module && $active === 'users') ?>" href="<?= h(url('admin/users')) ?>"><i class="bi bi-people"></i> ผู้ใช้งานและสิทธิ์</a></li>
               <li><a class="dropdown-item<?= $navActive(!$module && $active === 'links') ?>" href="<?= h(url('admin/links')) ?>"><i class="bi bi-link-45deg"></i> ลิงก์และเครื่องมือ</a></li>
               <li><a class="dropdown-item<?= $navActive(!$module && $active === 'settings') ?>" href="<?= h(url('admin/settings')) ?>"><i class="bi bi-sliders"></i> ตั้งค่าระบบ</a></li>
+              <li><a class="dropdown-item<?= $navActive(!$module && $active === 'telegram') ?>" href="<?= h(url('admin/telegram')) ?>"><i class="bi bi-telegram"></i> แจ้งเตือน Telegram</a></li>
               <li><a class="dropdown-item<?= $navActive(!$module && $active === 'audit') ?>" href="<?= h(url('admin/audit')) ?>"><i class="bi bi-journal-text"></i> บันทึกการใช้งาน</a></li>
             </ul>
           </li>

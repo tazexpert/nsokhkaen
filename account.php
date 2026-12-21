@@ -1,5 +1,5 @@
 <?php
-/** บัญชีของฉัน: รูปโปรไฟล์ แก้ไขข้อมูลส่วนตัว เปลี่ยนรหัสผ่าน ตั้ง/ลบ PIN (ทุกคนแก้ได้เฉพาะบัญชีตัวเอง) */
+/** บัญชีของฉัน: รูปโปรไฟล์ แก้ไขข้อมูลส่วนตัว เปลี่ยนรหัสผ่าน ตั้ง/ลบ PIN · เชื่อมต่อ Telegram (core/telegram.php) — ทุกคนแก้ได้เฉพาะบัญชีตัวเอง */
 require_once __DIR__ . '/core/bootstrap.php';
 $user = require_login();
 $pdo = db();
@@ -78,6 +78,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit_log('remove_pin');
         flash('ลบ PIN เรียบร้อยแล้ว');
         redirect(url('account'));
+    } elseif ($action === 'tg_code' && tg_ready() && tg_enabled()) {
+        $link = tg_link_of($user['id']);
+        if ($link && $link['chat_id']) {
+            redirect(url('account#telegram'));                   // เชื่อมต่ออยู่แล้ว
+        }
+        tg_new_link_code($user['id']);
+        redirect(url('account#telegram'));
+    } elseif ($action === 'tg_check' && tg_ready() && tg_enabled()) {
+        $msg = tg_run();                                         // รับข้อความ /start ที่เพิ่งกด (ไม่ต้องรอ Task Scheduler)
+        $link = tg_link_of($user['id']);
+        if ($link && $link['chat_id']) {
+            flash('เชื่อมต่อ Telegram เรียบร้อยแล้ว');
+        } elseif (str_starts_with($msg, 'ผิดพลาด')) {
+            flash('ตรวจสอบไม่สำเร็จ — ' . $msg, 'danger');
+        } else {
+            flash('ยังไม่พบการกด Start จากบัญชีนี้ — เปิดลิงก์แล้วกด Start ใน Telegram ก่อน แล้วกดตรวจสอบอีกครั้ง', 'warning');
+        }
+        redirect(url('account#telegram'));
+    } elseif ($action === 'tg_test' && tg_ready() && tg_enabled()) {
+        $link = tg_link_of($user['id']);
+        $res = $link && $link['chat_id'] ? tg_send($link['chat_id'], '🔔 ข้อความทดสอบจาก ' . tg_h(APP_NAME) . "
+การแจ้งเตือนผ่าน Telegram ของคุณใช้งานได้") : ['ok' => false, 'description' => 'ยังไม่ได้เชื่อมต่อ'];
+        flash(!empty($res['ok']) ? 'ส่งข้อความทดสอบแล้ว — ตรวจดูใน Telegram' : 'ส่งไม่สำเร็จ: ' . ($res['description'] ?? ''), !empty($res['ok']) ? 'success' : 'danger');
+        redirect(url('account#telegram'));
+    } elseif ($action === 'tg_unlink' && tg_ready()) {
+        $link = tg_link_of($user['id']);
+        if ($link && $link['chat_id'] && tg_enabled()) {
+            tg_send($link['chat_id'], 'ยกเลิกการแจ้งเตือนจากระบบเรียบร้อยแล้ว');
+        }
+        tg_unlink($user['id']);
+        audit_log('telegram_unlink', 'ยกเลิกการเชื่อมต่อ Telegram');
+        flash('ยกเลิกการเชื่อมต่อ Telegram แล้ว');
+        redirect(url('account#telegram'));
     }
 }
 $user = current_user(true);
@@ -195,6 +228,69 @@ require APP_ROOT . '/core/layout/header.php';
         <?= csrf_field() ?><input type="hidden" name="action" value="remove_pin">
         <button class="btn btn-link text-danger btn-sm">ลบ PIN</button>
       </form>
+    <?php endif; ?>
+
+    <?php if (tg_ready() && tg_enabled()):
+        // แจ้งเตือนผ่าน Telegram: สร้างรหัส → เปิด t.me/<bot>?start=<รหัส> (หรือสแกน QR ด้วยมือถือ) → กด Start → ระบบผูกบัญชี
+        $tgLink = tg_link_of($user['id']);
+        $tgBot = tg_setting('telegram_bot_username');
+        $tgOn = $tgLink && $tgLink['chat_id'];
+        $tgCode = !$tgOn && $tgLink && $tgLink['link_code'] && strtotime((string)$tgLink['code_expires']) > time() ? $tgLink['link_code'] : null;
+        $tgUrl = $tgCode && $tgBot ? 'https://t.me/' . $tgBot . '?start=' . $tgCode : null;
+        $tgMods = array_map(fn($k) => tg_available_modules()[$k], tg_selected_modules());
+    ?>
+    <div class="card mt-3" id="telegram">
+      <div class="card-header d-flex align-items-center"><strong><i class="bi bi-telegram"></i> แจ้งเตือนผ่าน Telegram</strong>
+        <span class="ms-auto badge <?= $tgOn ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $tgOn ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ' ?></span></div>
+      <div class="card-body">
+        <p class="small text-muted">รับการแจ้งเตือนจาก <?= h(implode(', ', $tgMods)) ?> ทาง Telegram — เช่น ได้รับมอบหมายกิจกรรม เตือนกิจกรรมวันนี้/พรุ่งนี้
+          (ไม่ส่งช่วงเวลาเงียบที่ผู้ดูแลกำหนด)</p>
+        <?php if ($tgOn): ?>
+          <div class="mb-3"><i class="bi bi-person-check text-success"></i> เชื่อมต่อกับ <strong><?= h($tgLink['tg_name'] ?: 'Telegram') ?></strong>
+            <span class="small text-muted">· ตั้งแต่ <?= h(thai_date((string)$tgLink['linked_at'])) ?></span></div>
+          <form method="post" class="d-flex flex-wrap gap-2">
+            <?= csrf_field() ?>
+            <button class="btn btn-outline-primary btn-sm" name="action" value="tg_test"><i class="bi bi-send"></i> ส่งข้อความทดสอบ</button>
+            <button class="btn btn-outline-danger btn-sm ms-auto" name="action" value="tg_unlink"
+                    onclick="return confirm('ยกเลิกการแจ้งเตือนผ่าน Telegram?')"><i class="bi bi-x-circle"></i> ยกเลิกการเชื่อมต่อ</button>
+          </form>
+        <?php elseif ($tgUrl): ?>
+          <div class="d-flex flex-wrap gap-3 align-items-center">
+            <div class="tg-qr border rounded p-1 bg-white"><?php
+              require_once APP_ROOT . '/libs/phpqrcode/qrlib.php';
+              $rows = QRcode::text($tgUrl, false, QR_ECLEVEL_L, 1, 0);
+              $path = '';
+              foreach ($rows as $y => $row) {
+                  for ($x = 0, $len = strlen($row); $x < $len; $x++) {
+                      if ($row[$x] === '1') {
+                          $path .= 'M' . ($x + 2) . ' ' . ($y + 2) . 'h1v1h-1z';
+                      }
+                  }
+              }
+              $sz = count($rows) + 4;
+              echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $sz . ' ' . $sz . '" width="132" height="132" shape-rendering="crispEdges" role="img" aria-label="QR Code เชื่อมต่อ Telegram">'
+                 . '<rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="' . $path . '"/></svg>';
+            ?></div>
+            <div class="flex-grow-1" style="min-width:200px">
+              <ol class="small ps-3 mb-2">
+                <li>กดปุ่มด้านล่าง (หรือสแกน QR ด้วยมือถือ) เพื่อเปิด Telegram</li>
+                <li>กด <strong>Start / เริ่ม</strong> ในแชตกับ @<?= h($tgBot) ?></li>
+                <li>กลับมากด "ตรวจสอบการเชื่อมต่อ"</li>
+              </ol>
+              <a class="btn btn-primary btn-sm mb-2" href="<?= h($tgUrl) ?>" target="_blank" rel="noopener"><i class="bi bi-telegram"></i> เปิด Telegram</a>
+              <form method="post" class="d-inline"><?= csrf_field() ?>
+                <button class="btn btn-outline-success btn-sm mb-2" name="action" value="tg_check"><i class="bi bi-arrow-repeat"></i> ตรวจสอบการเชื่อมต่อ</button></form>
+              <div class="small text-muted">ลิงก์ใช้ได้ถึง <?= h(substr((string)$tgLink['code_expires'], 11, 5)) ?> น. · ห้ามส่งลิงก์นี้ให้ผู้อื่น</div>
+            </div>
+          </div>
+        <?php else: ?>
+          <form method="post"><?= csrf_field() ?>
+            <button class="btn btn-primary" name="action" value="tg_code"<?= $tgBot ? '' : ' disabled' ?>><i class="bi bi-telegram"></i> เชื่อมต่อ Telegram</button>
+            <?php if (!$tgBot): ?><div class="small text-danger mt-1">ผู้ดูแลระบบยังตั้งค่า bot ไม่ครบ</div><?php endif; ?>
+          </form>
+        <?php endif; ?>
+      </div>
+    </div>
     <?php endif; ?>
   </div>
 </div>
