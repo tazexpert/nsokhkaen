@@ -13,7 +13,8 @@
  *
  *   ค่าเพิ่มเติมใน config.local.php (ถ้าจำเป็น):
  *     define('TELEGRAM_PROXY', 'http://proxy.example:8080');   // ออกอินเทอร์เน็ตผ่าน proxy
- *     define('TELEGRAM_CAINFO', 'C:\\xampp\\php\\extras\\ssl\\cacert.pem');   // แก้ "SSL certificate problem"
+ *     define('TELEGRAM_CAINFO', 'C:\\php\\extras\\ssl\\cacert.pem');   // แก้ "SSL certificate problem" — ต้องเป็นไฟล์ที่มีอยู่จริง
+ *   บน Windows (PHP 8.2+) ระบบใช้ใบรับรองของ Windows ให้อัตโนมัติ (CURLSSLOPT_NATIVE_CA) จึงมักไม่ต้องตั้ง TELEGRAM_CAINFO
  *     define('TELEGRAM_API_BASE', 'http://127.0.0.1:8081');   // ใช้ Bot API server ของตนเอง/ทดสอบ (ค่าเริ่มต้น api.telegram.org)
  */
 
@@ -82,6 +83,15 @@ function tg_selected_modules(): array
     return array_values(array_intersect(array_filter(array_map('trim', explode(',', $raw))), array_keys(tg_available_modules())));
 }
 
+/** ไฟล์ CA ที่กำหนดใน config.local.php (TELEGRAM_CAINFO) — ใช้เฉพาะเมื่อมีไฟล์อยู่จริง ไม่งั้น curl จะล้มทั้งหมด */
+function tg_cainfo(): ?string
+{
+    if (!defined('TELEGRAM_CAINFO') || !TELEGRAM_CAINFO) {
+        return null;
+    }
+    return is_file((string)TELEGRAM_CAINFO) ? (string)TELEGRAM_CAINFO : null;
+}
+
 /**
  * เรียก Telegram Bot API — คืน ['ok' => bool, 'result' => ..., 'description' => ..., 'error_code' => int]
  * ใช้ curl (มีใน XAMPP) ถ้าไม่มีใช้ stream ของ PHP
@@ -104,8 +114,11 @@ function tg_api(string $method, array $params = [], ?string $token = null): arra
         if (defined('TELEGRAM_PROXY') && TELEGRAM_PROXY) {
             $opt[CURLOPT_PROXY] = TELEGRAM_PROXY;
         }
-        if (defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO) {
-            $opt[CURLOPT_CAINFO] = TELEGRAM_CAINFO;
+        if ($ca = tg_cainfo()) {
+            $opt[CURLOPT_CAINFO] = $ca;
+        }
+        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
+            $opt[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;     // ใช้ใบรับรองของ Windows ด้วย (ไม่ต้องมีไฟล์ cacert.pem)
         }
         curl_setopt_array($ch, $opt);
         $raw = curl_exec($ch);
@@ -120,8 +133,8 @@ function tg_api(string $method, array $params = [], ?string $token = null): arra
             $ctx['http']['proxy'] = preg_replace('~^https?://~', 'tcp://', TELEGRAM_PROXY);
             $ctx['http']['request_fulluri'] = true;
         }
-        if (defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO) {
-            $ctx['ssl'] = ['cafile' => TELEGRAM_CAINFO];
+        if ($ca = tg_cainfo()) {
+            $ctx['ssl'] = ['cafile' => $ca];
         }
         $raw = @file_get_contents($url, false, stream_context_create($ctx));
         if ($raw === false) {
@@ -130,7 +143,9 @@ function tg_api(string $method, array $params = [], ?string $token = null): arra
     }
     if ($raw === false) {
         // ไม่ใส่ URL (มี token) ในข้อความผิดพลาด
-        return ['ok' => false, 'description' => 'เชื่อมต่อ api.telegram.org ไม่ได้: ' . str_replace($token, '***', $err)];
+        $hint = defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO && !tg_cainfo()
+            ? ' (ไม่พบไฟล์ TELEGRAM_CAINFO ' . TELEGRAM_CAINFO . ' — แก้ path หรือลบบรรทัดนี้ใน config.local.php)' : '';
+        return ['ok' => false, 'description' => 'เชื่อมต่อ api.telegram.org ไม่ได้: ' . str_replace($token, '***', $err) . $hint];
     }
     $res = json_decode((string)$raw, true);
     if (!is_array($res)) {

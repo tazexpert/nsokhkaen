@@ -89,6 +89,7 @@ define('TELEGRAM_BOT_TOKEN', '123456789:AAH...');
    - ติ๊ก Enabled
 4. แท็บ **Actions** → New… → *Start a program*:
    - Program/script: `C:\xampp\php\php.exe`
+     (ถ้าใช้ IIS ให้ใส่ path ของ `php.exe` ที่ IIS ใช้ ดูได้จาก IIS Manager → Handler Mappings หรือพิมพ์คำสั่ง `where php`)
    - Add arguments: `C:\xampp\htdocs\nsokhkaen\tools\telegram_cron.php`
      (ปรับ path ให้ตรงกับเครื่องจริง หน้า "แจ้งเตือน Telegram" แสดง path ที่ถูกต้องให้)
    - Start in: `C:\xampp\htdocs\nsokhkaen`
@@ -112,9 +113,10 @@ C:\xampp\php\php.exe C:\xampp\htdocs\nsokhkaen\tools\telegram_cron.php
 
 | อาการ (ช่อง "ผลล่าสุด") | วิธีแก้ |
 |---|---|
-| `SSL certificate problem: unable to get local issuer certificate` | เพิ่มใน `config.local.php`: `define('TELEGRAM_CAINFO', 'C:\xampp\apache\bin\curl-ca-bundle.crt');` (หรือไฟล์ `cacert.pem` จาก curl.se/ca/cacert.pem) |
+| `SSL certificate problem: unable to get local issuer certificate` | PHP 8.2 ขึ้นไปบน Windows: ระบบใช้ใบรับรองของ Windows ให้อัตโนมัติ ถ้ายังขึ้นอยู่ให้ดาวน์โหลด `https://curl.se/ca/cacert.pem` ไปไว้ เช่น `C:\php\extras\ssl\cacert.pem` แล้วเพิ่มใน `config.local.php`: `define('TELEGRAM_CAINFO', 'C:\php\extras\ssl\cacert.pem');` |
+| `error adding trust anchors from file: …` | path ใน `TELEGRAM_CAINFO` ไม่มีไฟล์อยู่จริง (เช่น ใช้ path ของ XAMPP บนเครื่อง IIS) ให้แก้ path หรือลบบรรทัดนั้นออก |
 | `Could not resolve host` / `Connection timed out` | เซิร์ฟเวอร์ออกอินเทอร์เน็ตไม่ได้ หรือไฟร์วอลล์บล็อก `api.telegram.org` (พอร์ต 443) ถ้าต้องผ่าน proxy ให้ใส่ `define('TELEGRAM_PROXY', 'http://proxy:8080');` |
-| `Call to undefined function curl_init` | ระบบใช้ทางสำรองให้อัตโนมัติ แต่แนะนำให้เปิด `extension=curl` ใน `C:\xampp\php\php.ini` |
+| `Call to undefined function curl_init` | ระบบใช้ทางสำรองให้อัตโนมัติ แต่แนะนำให้เปิด `extension=curl` ใน `php.ini` |
 | `Conflict: can't use getUpdates method while webhook is active` | กดบันทึก token ใหม่อีกครั้ง ระบบจะลบ webhook ให้ |
 | `Unauthorized` | token ผิดหรือถูก /revoke แล้ว ให้ใส่ token ใหม่ |
 | ทำงานล่าสุดไม่เปลี่ยน | ตรวจ Task Scheduler (History / Last Run Result) และ path ของ `php.exe` |
