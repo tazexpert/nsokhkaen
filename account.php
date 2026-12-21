@@ -230,7 +230,20 @@ require APP_ROOT . '/core/layout/header.php';
       </form>
     <?php endif; ?>
 
-    <?php if (tg_ready() && tg_enabled()):
+    <?php if (!tg_ready() || !tg_enabled()):
+        // ยังเปิดใช้ไม่ได้ — แสดงการ์ดพร้อมเหตุผล (ผู้ดูแลระบบกลางมีลิงก์ไปหน้าตั้งค่า)
+        $tgWhy = !tg_ready() ? 'ยังไม่ได้สร้างตารางของระบบ (migration 20261220_core_telegram.sql)'
+               : (tg_token() === '' ? 'ผู้ดูแลระบบยังไม่ได้ตั้งค่า Telegram Bot' : 'ผู้ดูแลระบบปิดการแจ้งเตือนทาง Telegram ไว้');
+    ?>
+    <div class="card mt-3" id="telegram">
+      <div class="card-header d-flex align-items-center"><strong><i class="bi bi-telegram"></i> แจ้งเตือนผ่าน Telegram</strong>
+        <span class="ms-auto badge text-bg-secondary">ยังไม่เปิดใช้</span></div>
+      <div class="card-body small text-muted">
+        <?= h($tgWhy) ?> — เมื่อเปิดใช้แล้วจะเชื่อมต่อ Telegram เพื่อรับการแจ้งเตือนปฏิทินการปฏิบัติงานได้ที่การ์ดนี้
+        <?php if ($user['is_superadmin']): ?><div class="mt-2"><a class="btn btn-sm btn-outline-primary" href="<?= h(url('admin/telegram')) ?>"><i class="bi bi-gear"></i> ไปที่หน้าตั้งค่า Telegram</a></div><?php endif; ?>
+      </div>
+    </div>
+    <?php else:
         // แจ้งเตือนผ่าน Telegram: สร้างรหัส → เปิด t.me/<bot>?start=<รหัส> (หรือสแกน QR ด้วยมือถือ) → กด Start → ระบบผูกบัญชี
         $tgLink = tg_link_of($user['id']);
         $tgBot = tg_setting('telegram_bot_username');
