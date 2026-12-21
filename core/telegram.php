@@ -107,10 +107,12 @@ function tg_cainfo(): ?string
 function tg_tls_chain(): array
 {
     $ctx = stream_context_create(['ssl' => ['capture_peer_cert_chain' => true, 'verify_peer' => false,
-                                            'verify_peer_name' => false, 'SNI_enabled' => true, 'peer_name' => 'api.telegram.org']]);
-    $fp = @stream_socket_client('ssl://api.telegram.org:443', $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
+                                            'verify_peer_name' => false, 'SNI_enabled' => true]]);
+    $u = parse_url(defined('TELEGRAM_API_BASE') && TELEGRAM_API_BASE ? (string)TELEGRAM_API_BASE : 'https://api.telegram.org');
+    $host = ($u['host'] ?? 'api.telegram.org') . ':' . ($u['port'] ?? 443);
+    $fp = @stream_socket_client('ssl://' . $host, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
     if (!$fp) {
-        throw new RuntimeException('เชื่อมต่อ api.telegram.org:443 ไม่ได้: ' . $errstr);
+        throw new RuntimeException('เชื่อมต่อ ' . $host . ' ไม่ได้: ' . $errstr);
     }
     $chain = stream_context_get_params($fp)['options']['ssl']['peer_certificate_chain'] ?? [];
     fclose($fp);

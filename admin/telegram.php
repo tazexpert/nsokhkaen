@@ -41,6 +41,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $me = tg_api('getMe', [], $token);
                 if (empty($me['ok'])) {
                     $errors[] = 'ตรวจสอบ Bot token ไม่ผ่าน: ' . ($me['description'] ?? 'ไม่ทราบสาเหตุ');
+                    if (preg_match('/self-signed|local issuer/i', (string)($me['description'] ?? ''))) {
+                        try {
+                            $tlsChain = tg_tls_chain();       // แสดงใบรับรองให้เลือกเชื่อถือทันที (การ์ด #tls)
+                        } catch (Throwable $e) {
+                            $errors[] = $e->getMessage();
+                        }
+                    }
                 }
             }
         }
@@ -91,9 +98,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $c = tg_trust_ca(post('sha256'));
             audit_log('telegram_settings', 'เชื่อถือใบรับรองเครือข่าย: ' . $c['subject'] . ' · SHA-256 ' . $c['sha256']);
-            $me = tg_api('getMe');
-            flash('บันทึกใบรับรอง "' . $c['subject'] . '" แล้ว — ' . (!empty($me['ok']) ? 'เชื่อมต่อ Telegram ได้แล้ว (@' . $me['result']['username'] . ')'
-                : 'ยังเชื่อมต่อไม่ได้: ' . ($me['description'] ?? '')), !empty($me['ok']) ? 'success' : 'warning');
+            // ทดสอบการเชื่อมต่อ — ยังไม่มี token ก็ใช้ token สมมติได้ (Telegram ตอบ 401/404 = เชื่อมต่อ HTTPS ผ่านแล้ว)
+            $me = tg_api('getMe', [], tg_token() ?: '0:probe');
+            if (!empty($me['ok'])) {
+                flash('บันทึกใบรับรอง "' . $c['subject'] . '" แล้ว — เชื่อมต่อ Telegram ได้แล้ว (@' . $me['result']['username'] . ')');
+            } elseif (isset($me['error_code'])) {
+                flash('บันทึกใบรับรอง "' . $c['subject'] . '" แล้ว — เชื่อมต่อ api.telegram.org ได้แล้ว · วาง Bot token แล้วกดบันทึกอีกครั้ง');
+            } else {
+                flash('บันทึกใบรับรองแล้ว แต่ยังเชื่อมต่อไม่ได้: ' . ($me['description'] ?? ''), 'warning');
+            }
         } catch (Throwable $e) {
             flash($e->getMessage(), 'danger');
         }
@@ -138,7 +151,9 @@ $active = 'telegram';
 $bodyClass = trim(($bodyClass ?? '') . ' mod-theme theme-admin');
 require APP_ROOT . '/core/layout/header.php';
 ?>
-<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('h', $errors)) ?></div><?php endif; ?>
+<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('h', $errors)) ?>
+  <?php if ($tlsChain): ?><div class="mt-2"><a class="btn btn-sm btn-warning" href="#tls"><i class="bi bi-arrow-down"></i> ดูใบรับรองและกดเชื่อถือ</a></div><?php endif; ?></div><?php endif; ?>
+<?php if ($tlsChain): ?><script>addEventListener('load', () => document.getElementById('tls')?.scrollIntoView({behavior: 'smooth', block: 'start'}));</script><?php endif; ?>
 <?php if (!$ready): ?>
   <div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> ยังไม่ได้สร้างตาราง — รัน
     <code>database/migrations/20261220_core_telegram.sql</code> ก่อน (ดู docs/MIGRATION.md)</div>
