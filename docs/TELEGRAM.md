@@ -114,6 +114,7 @@ C:\xampp\php\php.exe C:\xampp\htdocs\nsokhkaen\tools\telegram_cron.php
 | อาการ (ช่อง "ผลล่าสุด") | วิธีแก้ |
 |---|---|
 | `SSL certificate problem: unable to get local issuer certificate` | PHP 8.2 ขึ้นไปบน Windows: ระบบใช้ใบรับรองของ Windows ให้อัตโนมัติ ถ้ายังขึ้นอยู่ให้ดาวน์โหลด `https://curl.se/ca/cacert.pem` ไปไว้ เช่น `C:\php\extras\ssl\cacert.pem` แล้วเพิ่มใน `config.local.php`: `define('TELEGRAM_CAINFO', 'C:\php\extras\ssl\cacert.pem');` |
+| `self-signed certificate in certificate chain` | ไฟร์วอลล์ของเครือข่ายสำนักงานตรวจ HTTPS (SSL inspection) แก้ได้ 2 ทาง: (1) ขอฝ่าย IT ยกเว้น `api.telegram.org` จากการตรวจ HTTPS หรือ (2) ไปที่หน้า **แจ้งเตือน Telegram** → การ์ด "ใบรับรอง HTTPS ของเครือข่าย" → **ตรวจใบรับรอง** → ดูว่าใบราก (self-signed) เป็นชื่อไฟร์วอลล์/หน่วยงานของท่าน → **เชื่อถือใบรับรองนี้** (บันทึกที่ `storage/telegram_ca.pem` ให้สิทธิ์เขียนโฟลเดอร์ `storage` แก่ IIS_IUSRS) |
 | `error adding trust anchors from file: …` | path ใน `TELEGRAM_CAINFO` ไม่มีไฟล์อยู่จริง (เช่น ใช้ path ของ XAMPP บนเครื่อง IIS) ให้แก้ path หรือลบบรรทัดนั้นออก |
 | `Could not resolve host` / `Connection timed out` | เซิร์ฟเวอร์ออกอินเทอร์เน็ตไม่ได้ หรือไฟร์วอลล์บล็อก `api.telegram.org` (พอร์ต 443) ถ้าต้องผ่าน proxy ให้ใส่ `define('TELEGRAM_PROXY', 'http://proxy:8080');` |
 | `Call to undefined function curl_init` | ระบบใช้ทางสำรองให้อัตโนมัติ แต่แนะนำให้เปิด `extension=curl` ใน `php.ini` |

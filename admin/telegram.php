@@ -9,6 +9,7 @@ require_once __DIR__ . '/../core/bootstrap.php';
 require_superadmin();
 
 $errors = [];
+$tlsChain = null;
 $ready = tg_ready();
 $fromConfig = defined('TELEGRAM_BOT_TOKEN') && TELEGRAM_BOT_TOKEN;
 $available = tg_available_modules();
@@ -79,6 +80,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('telegram_bot_username', '');
         audit_log('telegram_settings', 'ลบ Bot token');
         flash('ลบ Bot token แล้ว — หยุดส่งการแจ้งเตือนทาง Telegram');
+        redirect(url('admin/telegram'));
+    } elseif ($action === 'tls_check') {
+        try {
+            $tlsChain = tg_tls_chain();                     // แสดงในการ์ด "ใบรับรอง" ด้านล่าง (ไม่ redirect)
+        } catch (Throwable $e) {
+            $errors[] = $e->getMessage();
+        }
+    } elseif ($action === 'tls_trust') {
+        try {
+            $c = tg_trust_ca(post('sha256'));
+            audit_log('telegram_settings', 'เชื่อถือใบรับรองเครือข่าย: ' . $c['subject'] . ' · SHA-256 ' . $c['sha256']);
+            $me = tg_api('getMe');
+            flash('บันทึกใบรับรอง "' . $c['subject'] . '" แล้ว — ' . (!empty($me['ok']) ? 'เชื่อมต่อ Telegram ได้แล้ว (@' . $me['result']['username'] . ')'
+                : 'ยังเชื่อมต่อไม่ได้: ' . ($me['description'] ?? '')), !empty($me['ok']) ? 'success' : 'warning');
+        } catch (Throwable $e) {
+            flash($e->getMessage(), 'danger');
+        }
+        redirect(url('admin/telegram'));
+    } elseif ($action === 'tls_forget') {
+        @unlink(APP_ROOT . '/' . TG_CA_FILE);
+        audit_log('telegram_settings', 'ลบใบรับรองเครือข่ายที่เชื่อถือ');
+        flash('ลบใบรับรองที่บันทึกไว้แล้ว');
         redirect(url('admin/telegram'));
     } elseif ($action === 'unlink' && $ready) {
         $uid = (int)post('user_id');
@@ -203,6 +226,48 @@ require APP_ROOT . '/core/layout/header.php';
   </div>
 
   <div class="col-xl-6 d-flex flex-column gap-3">
+<?php $caSaved = is_file(APP_ROOT . '/' . TG_CA_FILE);
+      $tlsProblem = preg_match('/self-signed|local issuer|certificate/i', $lastResult . ' ' . implode(' ', $errors)); ?>
+<?php if ($tlsChain !== null || $tlsProblem || $caSaved): ?>
+<div class="card<?= $tlsProblem && !$caSaved ? ' border-warning' : '' ?>" id="tls">
+  <div class="card-header"><strong><i class="bi bi-shield-lock"></i> ใบรับรอง HTTPS ของเครือข่าย</strong></div>
+  <div class="card-body small">
+    <p>ถ้าขึ้น <code>self-signed certificate in certificate chain</code> แปลว่าไฟร์วอลล์/ระบบรักษาความปลอดภัยของเครือข่ายสำนักงาน
+      <strong>ตรวจ HTTPS (SSL inspection)</strong> และใช้ใบรับรองของตนเองแทนของ Telegram — ระบบจึงไม่เชื่อถือ
+      แก้ได้โดย (1) ขอฝ่าย IT ยกเว้น <code>api.telegram.org</code> จากการตรวจ HTTPS หรือ (2) ตรวจใบรับรองด้านล่าง แล้วกด "เชื่อถือ" ใบรากของไฟร์วอลล์</p>
+    <?php if ($caSaved): ?>
+      <form method="post" class="alert alert-info py-2 d-flex align-items-center gap-2 mb-2" onsubmit="return confirm('ลบใบรับรองที่บันทึกไว้?')">
+        <?= csrf_field() ?><input type="hidden" name="action" value="tls_forget">
+        <span><i class="bi bi-check2-circle"></i> ใช้ใบรับรองที่บันทึกไว้ใน <code><?= h(TG_CA_FILE) ?></code></span>
+        <button class="btn btn-sm btn-outline-danger ms-auto">ลบ</button>
+      </form>
+    <?php endif; ?>
+    <?php if ($tlsChain !== null): ?>
+      <ol class="list-group list-group-numbered mb-2">
+        <?php foreach ($tlsChain as $c): ?>
+          <li class="list-group-item">
+            <div class="fw-semibold"><?= h($c['subject']) ?>
+              <?php if ($c['self_signed']): ?><span class="badge text-bg-warning">ใบราก (self-signed)</span><?php endif; ?></div>
+            <div class="text-muted">ออกโดย: <?= h($c['issuer']) ?> · หมดอายุ <?= h($c['valid_to']) ?></div>
+            <div class="font-monospace text-break" style="font-size:.75em">SHA-256 <?= h($c['sha256']) ?></div>
+            <?php if ($c['self_signed']): ?>
+              <form method="post" class="mt-1" onsubmit="return confirm(<?= h(json_encode('เชื่อถือใบรับรอง "' . $c['subject'] . '"?' . "\n" . 'ควรเป็นชื่อไฟร์วอลล์/หน่วยงานของท่านเท่านั้น', JSON_UNESCAPED_UNICODE)) ?>)">
+                <?= csrf_field() ?><input type="hidden" name="action" value="tls_trust"><input type="hidden" name="sha256" value="<?= h($c['sha256']) ?>">
+                <button class="btn btn-sm btn-warning"><i class="bi bi-shield-check"></i> เชื่อถือใบรับรองนี้</button>
+              </form>
+            <?php endif; ?>
+          </li>
+        <?php endforeach; ?>
+      </ol>
+      <div class="text-muted">ใบรากควรเป็นชื่อไฟร์วอลล์/หน่วยงานของท่าน (เช่น FortiGate, Sophos, Palo Alto, กระทรวง/สำนักงาน) — ถ้าไม่รู้จักชื่อ ให้สอบถามฝ่าย IT ก่อนกดเชื่อถือ
+        <?php if (!array_filter($tlsChain, fn($c) => $c['self_signed'])): ?><br>ไม่พบใบราก self-signed ในชุดที่ส่งมา — ขอไฟล์ใบรับรองจากฝ่าย IT แล้วตั้งค่า TELEGRAM_CAINFO ใน config.local.php<?php endif; ?></div>
+    <?php else: ?>
+      <form method="post"><?= csrf_field() ?>
+        <button class="btn btn-sm btn-outline-primary" name="action" value="tls_check"><i class="bi bi-search"></i> ตรวจใบรับรอง</button></form>
+    <?php endif; ?>
+  </div>
+</div>
+<?php endif; ?>
 <div class="card">
   <div class="card-header d-flex align-items-center"><strong><i class="bi bi-people"></i> ผู้ที่เชื่อมต่อ Telegram แล้ว</strong>
     <span class="badge text-bg-primary ms-2"><?= count($linked) ?></span>

@@ -83,13 +83,74 @@ function tg_selected_modules(): array
     return array_values(array_intersect(array_filter(array_map('trim', explode(',', $raw))), array_keys(tg_available_modules())));
 }
 
-/** ไฟล์ CA ที่กำหนดใน config.local.php (TELEGRAM_CAINFO) — ใช้เฉพาะเมื่อมีไฟล์อยู่จริง ไม่งั้น curl จะล้มทั้งหมด */
+/** ไฟล์ใบรับรองของเครือข่ายที่ผู้ดูแลกด "เชื่อถือ" ในหน้าแจ้งเตือน Telegram (โฟลเดอร์ storage/ เปิดจากเว็บไม่ได้ และไม่อยู่ใน git) */
+const TG_CA_FILE = 'storage/telegram_ca.pem';
+
+/**
+ * ไฟล์ CA ที่ curl ใช้ตรวจใบรับรอง:
+ *   1) TELEGRAM_CAINFO ใน config.local.php (ใช้เฉพาะเมื่อมีไฟล์อยู่จริง ไม่งั้น curl จะล้มทั้งหมด)
+ *   2) storage/telegram_ca.pem — ใบรับรองของไฟร์วอลล์/ระบบตรวจ HTTPS ของเครือข่ายสำนักงาน (SSL inspection)
+ */
 function tg_cainfo(): ?string
 {
-    if (!defined('TELEGRAM_CAINFO') || !TELEGRAM_CAINFO) {
-        return null;
+    if (defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO && is_file((string)TELEGRAM_CAINFO)) {
+        return (string)TELEGRAM_CAINFO;
     }
-    return is_file((string)TELEGRAM_CAINFO) ? (string)TELEGRAM_CAINFO : null;
+    $f = APP_ROOT . '/' . TG_CA_FILE;
+    return is_file($f) ? $f : null;
+}
+
+/**
+ * ใบรับรองที่ api.telegram.org (หรืออุปกรณ์ตรวจ HTTPS ระหว่างทาง) ส่งมา — ใช้ตรวจปัญหา "self-signed certificate in certificate chain"
+ * คืน [['subject','issuer','self_signed','sha256','valid_to','pem'], ...] เรียงจากใบของเว็บ → ใบราก
+ */
+function tg_tls_chain(): array
+{
+    $ctx = stream_context_create(['ssl' => ['capture_peer_cert_chain' => true, 'verify_peer' => false,
+                                            'verify_peer_name' => false, 'SNI_enabled' => true, 'peer_name' => 'api.telegram.org']]);
+    $fp = @stream_socket_client('ssl://api.telegram.org:443', $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
+    if (!$fp) {
+        throw new RuntimeException('เชื่อมต่อ api.telegram.org:443 ไม่ได้: ' . $errstr);
+    }
+    $chain = stream_context_get_params($fp)['options']['ssl']['peer_certificate_chain'] ?? [];
+    fclose($fp);
+    $out = [];
+    foreach ($chain as $cert) {
+        openssl_x509_export($cert, $pem);
+        $i = openssl_x509_parse($cert) ?: [];
+        $name = function (array $n): string {
+            $parts = [];
+            foreach (['CN', 'O', 'OU'] as $k) {
+                if (!empty($n[$k])) {
+                    $parts[] = is_array($n[$k]) ? implode(', ', $n[$k]) : $n[$k];
+                }
+            }
+            return implode(' · ', $parts) ?: '-';
+        };
+        $out[] = ['subject' => $name($i['subject'] ?? []), 'issuer' => $name($i['issuer'] ?? []),
+                  'self_signed' => ($i['subject'] ?? null) == ($i['issuer'] ?? null),
+                  'sha256' => strtoupper(openssl_x509_fingerprint($cert, 'sha256')),
+                  'valid_to' => isset($i['validTo_time_t']) ? date('Y-m-d', $i['validTo_time_t']) : '', 'pem' => $pem];
+    }
+    return $out;
+}
+
+/** บันทึกใบรับรอง (เลือกด้วย SHA-256 จากการเชื่อมต่อใหม่ — กันใบถูกสลับระหว่างดูกับกดเชื่อถือ) ลง storage/telegram_ca.pem */
+function tg_trust_ca(string $sha256): array
+{
+    foreach (tg_tls_chain() as $c) {
+        if (hash_equals($c['sha256'], strtoupper($sha256))) {
+            $f = APP_ROOT . '/' . TG_CA_FILE;
+            $old = is_file($f) ? (string)file_get_contents($f) : '';
+            if (strpos($old, trim($c['pem'])) === false) {
+                if (file_put_contents($f, rtrim($old) . ($old !== '' ? "\n" : '') . '# ' . $c['subject'] . "\n" . trim($c['pem']) . "\n") === false) {
+                    throw new RuntimeException('เขียนไฟล์ ' . TG_CA_FILE . ' ไม่ได้ — ให้สิทธิ์เขียนโฟลเดอร์ storage แก่ผู้ใช้ของเว็บเซิร์ฟเวอร์ (IIS: IIS_IUSRS)');
+                }
+            }
+            return $c;
+        }
+    }
+    throw new RuntimeException('ไม่พบใบรับรองนี้ในการเชื่อมต่อล่าสุด — กดตรวจใบรับรองอีกครั้ง');
 }
 
 /**
@@ -143,8 +204,11 @@ function tg_api(string $method, array $params = [], ?string $token = null): arra
     }
     if ($raw === false) {
         // ไม่ใส่ URL (มี token) ในข้อความผิดพลาด
-        $hint = defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO && !tg_cainfo()
+        $hint = defined('TELEGRAM_CAINFO') && TELEGRAM_CAINFO && !is_file((string)TELEGRAM_CAINFO)
             ? ' (ไม่พบไฟล์ TELEGRAM_CAINFO ' . TELEGRAM_CAINFO . ' — แก้ path หรือลบบรรทัดนี้ใน config.local.php)' : '';
+        if (stripos($err, 'self-signed') !== false || stripos($err, 'unable to get local issuer') !== false) {
+            $hint .= ' — เครือข่ายอาจมีไฟร์วอลล์ตรวจ HTTPS: ไปที่ ผู้ดูแลระบบ → แจ้งเตือน Telegram → "ตรวจใบรับรอง"';
+        }
         return ['ok' => false, 'description' => 'เชื่อมต่อ api.telegram.org ไม่ได้: ' . str_replace($token, '***', $err) . $hint];
     }
     $res = json_decode((string)$raw, true);
