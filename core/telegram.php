@@ -336,8 +336,58 @@ function tg_mark_current_sent(int $userId): void
     }
     $ins = db()->prepare('INSERT IGNORE INTO core_telegram_sent (user_id, hash, sent_at) VALUES (?, ?, ?)');
     foreach (tg_user_items($user) as $n) {
+        if (!empty($n['sticky'])) {
+            continue;                      // เรื่องที่ยังต้องดำเนินการ (กิจกรรมวันนี้/พรุ่งนี้ ขาดราชการ) ยังส่งให้หลังเชื่อมต่อ
+        }
         $ins->execute([$userId, tg_item_hash($n), date('Y-m-d H:i:s')]);
     }
+}
+
+/**
+ * รายการแจ้งเตือนของผู้ใช้พร้อมสถานะการส่ง Telegram (หน้าผู้ดูแล → ตรวจรายการ) — ใช้ตรวจว่าทำไมเรื่องหนึ่งไม่ถูกส่ง
+ * status: sent = ส่งแล้ว (sent_at) · due = รอส่งรอบถัดไป · old = เกิน 48 ชม. · future = ยังไม่ถึงเวลา
+ */
+function tg_user_preview(int $userId): array
+{
+    $user = tg_load_user($userId);
+    if (!$user) {
+        return [];
+    }
+    $st = db()->prepare('SELECT hash, sent_at FROM core_telegram_sent WHERE user_id = ?');
+    $st->execute([$userId]);
+    $sent = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+    $now = date('Y-m-d H:i:s');
+    $minTime = date('Y-m-d H:i:s', strtotime('-' . TG_MAX_AGE_HOURS . ' hours'));
+    $out = [];
+    foreach (array_reverse(tg_user_items($user)) as $n) {
+        $h = tg_item_hash($n);
+        $t = (string)$n['time'];
+        $n['hash'] = $h;
+        $n['sent_at'] = $sent[$h] ?? null;
+        $n['status'] = isset($sent[$h]) ? 'sent' : ($t > $now ? 'future' : ($t < $minTime ? 'old' : 'due'));
+        $out[] = $n;
+    }
+    return $out;
+}
+
+/** ส่งรายการเดียวให้ผู้ใช้ทันที (ผู้ดูแลกด "ส่งรายการนี้") — เลือกด้วย hash จากรายการปัจจุบัน */
+function tg_send_item(int $userId, string $hash): array
+{
+    $link = tg_link_of($userId);
+    if (!$link || !$link['chat_id']) {
+        return ['ok' => false, 'description' => 'ผู้ใช้ยังไม่ได้เชื่อมต่อ Telegram'];
+    }
+    foreach (tg_user_preview($userId) as $n) {
+        if (hash_equals($n['hash'], $hash)) {
+            $res = tg_send($link['chat_id'], tg_format_item($n));
+            if (!empty($res['ok'])) {
+                db()->prepare('INSERT INTO core_telegram_sent (user_id, hash, sent_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE sent_at = VALUES(sent_at)')
+                    ->execute([$userId, $hash, date('Y-m-d H:i:s')]);
+            }
+            return $res;
+        }
+    }
+    return ['ok' => false, 'description' => 'ไม่พบรายการนี้แล้ว (อาจหมดอายุ)'];
 }
 
 /** สร้างรหัสเชื่อมต่อใหม่ (อายุ 30 นาที) — เวลาทั้งหมดใช้ของ PHP (Asia/Bangkok) ไม่ใช้ NOW() ของฐานข้อมูล ซึ่งอาจคนละเขตเวลา */

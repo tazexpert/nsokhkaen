@@ -116,6 +116,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit_log('telegram_settings', 'ลบใบรับรองเครือข่ายที่เชื่อถือ');
         flash('ลบใบรับรองที่บันทึกไว้แล้ว');
         redirect(url('admin/telegram'));
+    } elseif ($action === 'send_item' && $ready) {
+        $uid = (int)post('user_id');
+        $res = tg_send_item($uid, post('hash'));
+        flash(!empty($res['ok']) ? 'ส่งรายการทาง Telegram แล้ว' : 'ส่งไม่สำเร็จ: ' . ($res['description'] ?? ''), !empty($res['ok']) ? 'success' : 'danger');
+        redirect(url('admin/telegram?check=' . $uid . '#check'));
     } elseif ($action === 'unlink' && $ready) {
         $uid = (int)post('user_id');
         tg_unlink($uid);
@@ -134,10 +139,21 @@ $qTo = $_SERVER['REQUEST_METHOD'] === 'POST' ? post('quiet_to') : tg_setting('te
 $lastRun = tg_setting('telegram_last_run');
 $lastResult = tg_setting('telegram_last_result');
 $linked = [];
+$checkUser = null;
+$checkItems = [];
 $pending = 0;
 if ($ready) {
     $linked = sort_staff(db()->query('SELECT u.id, u.username, u.sort_order, u.position, u.full_name, l.tg_name, l.linked_at
         FROM core_telegram_links l JOIN core_users u ON u.id = l.user_id WHERE l.chat_id IS NOT NULL')->fetchAll());
+    // ตรวจรายการแจ้งเตือนของผู้ใช้ 1 คน (?check=id) — ดูว่าเรื่องไหนส่งแล้ว/รอส่ง/ไม่ส่งเพราะอะไร
+    $checkId = int_param('check');
+    $checkUser = null;
+    foreach ($linked as $u) {
+        if ((int)$u['id'] === $checkId) {
+            $checkUser = $u;
+        }
+    }
+    $checkItems = $checkUser ? tg_user_preview($checkId) : [];
     $st = db()->prepare('SELECT COUNT(*) FROM core_telegram_links WHERE chat_id IS NULL AND code_expires > ?');
     $st->execute([date('Y-m-d H:i:s')]);
     $pending = (int)$st->fetchColumn();
@@ -241,6 +257,38 @@ require APP_ROOT . '/core/layout/header.php';
   </div>
 
   <div class="col-xl-6 d-flex flex-column gap-3">
+<?php if ($checkUser):
+    $stLabel = ['sent' => ['ส่งแล้ว', 'success'], 'due' => ['รอส่งรอบถัดไป', 'primary'], 'old' => ['ไม่ส่ง: เกิน ' . TG_MAX_AGE_HOURS . ' ชม.', 'secondary'],
+                'future' => ['ยังไม่ถึงเวลา', 'info']]; ?>
+<div class="card border-primary" id="check">
+  <div class="card-header d-flex align-items-center"><strong><i class="bi bi-list-check"></i> รายการแจ้งเตือนของ <?= h($checkUser['full_name']) ?></strong>
+    <a class="ms-auto small" href="<?= h(url('admin/telegram')) ?>">ปิด</a></div>
+  <?php if (!$checkItems): ?>
+    <div class="card-body small text-muted">ตอนนี้ไม่มีรายการแจ้งเตือนจากระบบที่เลือก</div>
+  <?php else: ?>
+    <ul class="list-group list-group-flush small">
+      <?php foreach ($checkItems as $n): [$lab, $col] = $stLabel[$n['status']]; ?>
+        <li class="list-group-item d-flex gap-2 align-items-start">
+          <div class="flex-grow-1">
+            <div class="fw-semibold"><?= h($n['title']) ?></div>
+            <div class="text-muted"><?= h(mb_strimwidth((string)$n['text'], 0, 120, '…')) ?></div>
+            <div class="text-muted">เวลาแจ้งเตือน <?= h(thai_date(substr((string)$n['time'], 0, 10))) ?> <?= h(substr((string)$n['time'], 11, 5)) ?> น.
+              <span class="badge text-bg-<?= $col ?>"><?= h($lab) ?></span>
+              <?php if ($n['sent_at']): ?>· ส่ง/บันทึกว่าส่ง <?= h(thai_date(substr($n['sent_at'], 0, 10))) ?> <?= h(substr($n['sent_at'], 11, 5)) ?> น.<?php endif; ?></div>
+          </div>
+          <form method="post">
+            <?= csrf_field() ?><input type="hidden" name="action" value="send_item"><input type="hidden" name="user_id" value="<?= (int)$checkUser['id'] ?>">
+            <input type="hidden" name="hash" value="<?= h($n['hash']) ?>">
+            <button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-send"></i> <?= $n['status'] === 'sent' ? 'ส่งซ้ำ' : 'ส่งรายการนี้' ?></button>
+          </form>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+    <div class="card-footer small text-muted">"ส่งแล้ว" ที่ผู้ใช้ไม่ได้รับ: ส่วนใหญ่เกิดจากเรื่องนั้นมีอยู่แล้วตอนผู้ใช้กดเชื่อมต่อ (ระบบจึงไม่ส่งย้อนหลัง) — กด "ส่งซ้ำ" ได้
+      · "รอส่งรอบถัดไป" ค้างนาน: ตรวจ Task Scheduler และช่วงเวลาเงียบ</div>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 <?php $caSaved = is_file(APP_ROOT . '/' . TG_CA_FILE);
       $tlsProblem = preg_match('/self-signed|local issuer|certificate/i', $lastResult . ' ' . implode(' ', $errors)); ?>
 <?php if ($tlsChain !== null || $tlsProblem || $caSaved): ?>
@@ -298,6 +346,7 @@ require APP_ROOT . '/core/layout/header.php';
             <div class="small text-muted"><i class="bi bi-telegram"></i> <?= h($u['tg_name'] ?: '-') ?>
               · เชื่อมต่อ <?= $u['linked_at'] ? h(thai_date($u['linked_at'])) : '-' ?></div>
           </div>
+          <a class="btn btn-sm btn-outline-primary" href="<?= h(url('admin/telegram?check=' . (int)$u['id'] . '#check')) ?>" title="ตรวจรายการแจ้งเตือน"><i class="bi bi-list-check"></i> ตรวจรายการ</a>
           <form method="post" onsubmit="return confirm('ยกเลิกการเชื่อมต่อ Telegram ของผู้ใช้นี้?')">
             <?= csrf_field() ?><input type="hidden" name="action" value="unlink"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
             <button class="btn btn-sm btn-outline-danger" title="ยกเลิกการเชื่อมต่อ"><i class="bi bi-x-lg"></i></button>
