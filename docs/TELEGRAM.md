@@ -78,38 +78,90 @@ define('TELEGRAM_BOT_TOKEN', '123456789:AAH...');
 
 ### 2.4 ตั้ง Windows Task Scheduler (ให้ส่งอัตโนมัติ)
 
-1. เปิด **Task Scheduler** → **Create Task…** (ไม่ใช้ Create Basic Task เพราะต้องตั้งรันซ้ำทุกไม่กี่นาที)
-2. แท็บ **General**:
-   - Name: `nsokhkaen Telegram`
-   - เลือก **Run whether user is logged on or not**
-   - ติ๊ก **Run with highest privileges**
-3. แท็บ **Triggers** → New…:
-   - Begin the task: *On a schedule* → *Daily* → เวลาเริ่ม 00:00
-   - **Repeat task every: 1 minutes** (หรือ 5 minutes) → for a duration of: **Indefinitely**
-   - ติ๊ก Enabled
-4. แท็บ **Actions** → New… → *Start a program*:
-   - Program/script: `C:\xampp\php\php.exe`
-     (ถ้าใช้ IIS ให้ใส่ path ของ `php.exe` ที่ IIS ใช้ ดูได้จาก IIS Manager → Handler Mappings หรือพิมพ์คำสั่ง `where php`)
-   - Add arguments: `C:\xampp\htdocs\nsokhkaen\tools\telegram_cron.php`
-     (ปรับ path ให้ตรงกับเครื่องจริง หน้า "แจ้งเตือน Telegram" แสดง path ที่ถูกต้องให้)
-   - Start in: `C:\xampp\htdocs\nsokhkaen`
-5. แท็บ **Settings**:
-   - If the task is already running: **Do not start a new instance**
-   - Stop the task if it runs longer than: **1 hour**
-6. กด OK แล้วใส่รหัสผ่าน Windows ของบัญชีที่ใช้รัน
-7. ทดสอบ: คลิกขวาที่ task → **Run** → กลับไปที่หน้า "แจ้งเตือน Telegram" ช่อง **ทำงานล่าสุด** ควรเปลี่ยนเป็นเวลาปัจจุบัน
-   ถ้าเกิน 15 นาทีแล้วยังไม่ทำงาน หน้าเว็บจะขึ้นป้ายเตือน
+หน้า **ผู้ดูแลระบบ → แจ้งเตือน Telegram** (การ์ด "การทำงานอัตโนมัติ") แสดงคำสั่งที่ใส่ path จริงของเครื่องนั้นให้แล้ว คัดลอกไปใช้ได้เลย
 
-ทดสอบด้วยมือจาก Command Prompt:
+**ขั้นที่ 1: หา path ของ php.exe**
+
+เปิด Command Prompt แล้วพิมพ์:
 
 ```bat
-C:\xampp\php\php.exe C:\xampp\htdocs\nsokhkaen\tools\telegram_cron.php
+where php
 ```
 
-ถ้าทำงานได้จะแสดงประมาณ `2569-12-21 08:00:00 สำเร็จ · เชื่อมต่อใหม่ 0 บัญชี · ส่ง 2 ข้อความ`
-ถ้าใส่ `--now` ต่อท้าย จะส่งแม้อยู่ในช่วงเวลาเงียบ
+- IIS: `php.exe` อยู่โฟลเดอร์เดียวกับ `php-cgi.exe` ที่ตั้งไว้ใน IIS Manager → Handler Mappings → PHP เช่น `C:\Program Files\PHP\v8.5\php.exe`
+- XAMPP: `C:\xampp\php\php.exe`
 
-### 2.5 ปัญหาที่พบบ่อยบน XAMPP
+**ขั้นที่ 2: ทดสอบด้วยมือก่อน** (แก้ path ให้ตรงกับเครื่อง)
+
+```bat
+"C:\Program Files\PHP\v8.5\php.exe" "C:\inetpub\wwwroot\nsokhkaen\tools\telegram_cron.php"
+```
+
+- ถ้าทำงานได้จะแสดงประมาณ `2026-12-22 08:00:00 สำเร็จ · เชื่อมต่อใหม่ 0 บัญชี · ส่ง 2 ข้อความ`
+- ถ้าใส่ `--now` ต่อท้าย จะส่งแม้อยู่ในช่วงเวลาเงียบ
+- ถ้าขึ้น `ผิดพลาด: …` ให้แก้ตามตาราง 2.5 ก่อน
+
+**ขั้นที่ 3 (วิธีเร็ว): สร้าง task ด้วยคำสั่งเดียว**
+
+เปิด **Command Prompt แบบ Run as administrator** แล้วรันคำสั่งนี้ (แก้ path 2 จุด):
+
+```bat
+schtasks /Create /TN "nsokhkaen Telegram" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST /F /TR "\"C:\Program Files\PHP\v8.5\php.exe\" \"C:\inetpub\wwwroot\nsokhkaen\tools\telegram_cron.php\""
+```
+
+- task จะรันทุก 1 นาทีด้วยบัญชี SYSTEM ไม่ต้องใส่รหัสผ่าน และทำงานแม้ไม่มีใครล็อกอินเครื่อง
+- ถ้าต้องการทุก 5 นาที ให้เปลี่ยน `/MO 1` เป็น `/MO 5`
+- `/F` ให้สร้างทับ task เดิมชื่อเดียวกัน
+
+ทดสอบให้รันทันที แล้วดูผลล่าสุด:
+
+```bat
+schtasks /Run /TN "nsokhkaen Telegram"
+```
+
+```bat
+schtasks /Query /TN "nsokhkaen Telegram" /V /FO LIST
+```
+
+- `Last Result: 0` แปลว่าสำเร็จ
+- `1` แปลว่ามีข้อผิดพลาด ดูข้อความได้ที่ช่อง "ผลล่าสุด" ในหน้าแจ้งเตือน Telegram
+
+ลบ task:
+
+```bat
+schtasks /Delete /TN "nsokhkaen Telegram" /F
+```
+
+**ขั้นที่ 3 (อีกวิธี): ตั้งเองในหน้าจอ Task Scheduler**
+
+1. เปิด **Task Scheduler** → **Create Task…** (ไม่ใช้ Create Basic Task เพราะตั้งรันซ้ำทุกไม่กี่นาทีไม่ได้)
+2. แท็บ **General**:
+   - Name: `nsokhkaen Telegram`
+   - กด **Change User or Group…** → พิมพ์ `SYSTEM` → OK
+   - ติ๊ก **Run with highest privileges**
+3. แท็บ **Triggers** → New…:
+   - *On a schedule* → *Daily* → เวลาเริ่ม 00:00
+   - ติ๊ก **Repeat task every: 1 minute** (พิมพ์ "1 minute" เองได้) → for a duration of: **Indefinitely**
+   - ติ๊ก Enabled
+4. แท็บ **Actions** → New… → *Start a program*:
+   - Program/script: path ของ php.exe เช่น `C:\Program Files\PHP\v8.5\php.exe`
+   - Add arguments: `"C:\inetpub\wwwroot\nsokhkaen\tools\telegram_cron.php"` (มีเครื่องหมายคำพูด)
+   - Start in: `C:\inetpub\wwwroot\nsokhkaen` (ไม่มีเครื่องหมายคำพูด)
+5. แท็บ **Conditions**: เอาติ๊ก "Start the task only if the computer is on AC power" ออก
+6. แท็บ **Settings**:
+   - If the task is already running: **Do not start a new instance**
+   - Stop the task if it runs longer than: **1 hour**
+7. กด OK
+
+**ขั้นที่ 4: ตรวจว่าทำงาน**
+
+ไปที่หน้า **แจ้งเตือน Telegram** ช่อง **ทำงานล่าสุด** ควรเปลี่ยนทุก 1 นาที ถ้าเกิน 15 นาทีแล้วยังไม่เปลี่ยน หน้าเว็บจะขึ้นป้ายเตือน ให้ตรวจดังนี้:
+
+- Task Scheduler → เลือก task → แท็บ **History** (ถ้าปิดอยู่ ให้กด "Enable All Tasks History" ที่แถบขวา)
+- path ของ php.exe และไฟล์ถูกต้อง และมีเครื่องหมายคำพูดครอบ path ที่มีช่องว่าง
+- ลองรันคำสั่งในขั้นที่ 2 ด้วยมือ
+
+### 2.5 ปัญหาที่พบบ่อย (IIS / XAMPP)
 
 | อาการ (ช่อง "ผลล่าสุด") | วิธีแก้ |
 |---|---|

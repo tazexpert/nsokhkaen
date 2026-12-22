@@ -159,8 +159,19 @@ if ($ready) {
     $pending = (int)$st->fetchColumn();
 }
 $stale = $lastRun && strtotime($lastRun) < time() - 15 * 60;
-$phpExe = stripos(PHP_OS, 'WIN') === 0 ? 'C:\\xampp\\php\\php.exe' : 'php';
+// php.exe ของเครื่องนี้: IIS (FastCGI) รัน php-cgi.exe — php.exe อยู่โฟลเดอร์เดียวกัน · XAMPP (Apache module) ใช้ PHP_BINDIR
+$phpExe = 'php';
+if (PHP_OS_FAMILY === 'Windows') {
+    $phpExe = 'C:\\xampp\\php\\php.exe';
+    foreach ([dirname(PHP_BINARY), PHP_BINDIR, 'C:\\xampp\\php'] as $d) {
+        if ($d && is_file($d . '\\php.exe')) {
+            $phpExe = $d . '\\php.exe';
+            break;
+        }
+    }
+}
 $cronFile = APP_ROOT . DIRECTORY_SEPARATOR . 'tools' . DIRECTORY_SEPARATOR . 'telegram_cron.php';
+$schtasks = 'schtasks /Create /TN "nsokhkaen Telegram" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST /F /TR "\\"' . $phpExe . '\\" \\"' . $cronFile . '\\""';
 
 $pageTitle = 'แจ้งเตือน Telegram';
 $active = 'telegram';
@@ -242,8 +253,11 @@ require APP_ROOT . '/core/layout/header.php';
       <dd class="col-sm-8<?= str_starts_with($lastResult, 'ผิดพลาด') ? ' text-danger' : '' ?>"><?= h($lastResult ?: '-') ?></dd>
     </dl>
     <p class="mb-1">ให้ Windows Task Scheduler รันคำสั่งนี้ทุก 1–5 นาที (รายละเอียดใน <code>docs/TELEGRAM.md</code>):</p>
-    <div class="mb-1">Program/script: <code class="user-select-all"><?= h($phpExe) ?></code></div>
-    <div class="mb-2">Add arguments: <code class="user-select-all">"<?= h($cronFile) ?>"</code></div>
+    <div class="mb-1">วิธีเร็วที่สุด: เปิด <strong>Command Prompt แบบ Run as administrator</strong> แล้ววางคำสั่งนี้ (สร้าง task รันทุก 1 นาทีด้วยบัญชี SYSTEM)</div>
+    <pre class="bg-body-tertiary border rounded p-2 small mb-2 user-select-all" style="white-space:pre-wrap;word-break:break-all"><?= h($schtasks) ?></pre>
+    <div class="mb-1">หรือตั้งเองใน Task Scheduler — Program/script: <code class="user-select-all"><?= h($phpExe) ?></code></div>
+    <div class="mb-1">Add arguments: <code class="user-select-all">"<?= h($cronFile) ?>"</code></div>
+    <div class="mb-2">Start in: <code class="user-select-all"><?= h(APP_ROOT) ?></code></div>
     <form method="post" class="d-flex flex-wrap gap-2">
       <?= csrf_field() ?>
       <button class="btn btn-sm btn-outline-primary" name="action" value="run"<?= $ready && $token !== '' ? '' : ' disabled' ?>>
