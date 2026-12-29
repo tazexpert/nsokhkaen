@@ -21,7 +21,24 @@ function start_session(): void
         'samesite' => 'Lax',
         'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
     ]);
-    session_start();
+    // เก็บ session ในโฟลเดอร์ของระบบเอง (storage/sessions — เปิดจากเว็บไม่ได้) ไม่ขึ้นกับ session.save_path ใน php.ini
+    // ซึ่งมักชี้ไปในโฟลเดอร์ PHP (เช่น C:\php-8.5.12\...) แล้วพังเมื่ออัปเดต PHP เป็นโฟลเดอร์ใหม่ → ล็อกอินไม่ได้
+    // ต้องให้ผู้ใช้ของเว็บเซิร์ฟเวอร์ (IIS: IIS_IUSRS) เขียนโฟลเดอร์ storage ได้ · ถ้าเขียนไม่ได้ ใช้ค่าใน php.ini เหมือนเดิม
+    $iniPath = session_save_path();
+    $dir = APP_ROOT . '/storage/sessions';
+    if ((is_dir($dir) || @mkdir($dir, 0700, true)) && is_writable($dir)) {
+        session_save_path($dir);
+        ini_set('session.gc_maxlifetime', (string)max(1440, SESSION_IDLE_MINUTES * 60));
+        ini_set('session.gc_probability', '1');      // ลบไฟล์ session ที่หมดอายุ (ประมาณ 1 ใน 100 request)
+        ini_set('session.gc_divisor', '100');
+    }
+    if (session_save_path() === $iniPath) {
+        session_start();
+    } elseif (!@session_start()) {
+        error_log('[nsokhkaen] ใช้โฟลเดอร์ session ' . $dir . ' ไม่ได้ — กลับไปใช้ session.save_path ใน php.ini');
+        session_save_path($iniPath);
+        session_start();
+    }
     // ไม่มีการใช้งานเกิน SESSION_IDLE_MINUTES → ออกจากระบบอัตโนมัติ
     $now = time();
     if (!empty($_SESSION['uid']) && SESSION_IDLE_MINUTES > 0 && isset($_SESSION['last_activity'])
