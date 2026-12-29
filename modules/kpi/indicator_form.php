@@ -27,7 +27,7 @@ $dirIds = array_flip($dirOfGroup);
 $myGroup = (int)($me['work_group_id'] ?? 0) ?: null;
 $f = $ind ?: ['fiscal_year' => $curFy, 'round_no' => $curR, 'is_office' => 1, 'code' => '', 'name' => '', 'unit' => 'คะแนน', 'weight' => '', 'description' => '',
               'work_group_id' => $myGroup, 'note' => '', 'collector_id' => null, 'sort_order' => 0,
-              'controller_id' => $dirOfGroup[$myGroup] ?? (reset($dirOfGroup) ?: $me['id'])];
+              'controller_id' => ($myGroup !== null ? ($dirOfGroup[$myGroup] ?? null) : null) ?? (reset($dirOfGroup) ?: $me['id'])];
 $users = $id ? (kpi_indicator_users([$id])[$id] ?? []) : [];
 $checkers = $id ? (kpi_indicator_checkers([$id])[$id] ?? []) : [];
 $approvers = $id ? (kpi_indicator_approvers([$id])[$id] ?? []) : [];
